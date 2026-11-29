@@ -11,12 +11,13 @@ SELECT min(id) AS biz FROM businesses \gset
 BEGIN;
 
 -- 500,000 temporary sales rows, dated 2024-2025 (the real data is Oct-Nov 2026)
-INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity)
+INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price)
 SELECT :biz,
        (SELECT min(id) FROM menu_items) + g % 11,
        (SELECT min(id) FROM uploads),
        DATE '2024-01-01' + (g % 700),
-       1 + g % 5
+       1 + g % 5,
+       100
 FROM generate_series(1, 500000) g;
 
 ANALYZE sales;

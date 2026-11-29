@@ -173,12 +173,13 @@ def stock_levels(ing):
 
 
 def simulate_stock(sales):
-    """Run the restaurant day by day. Returns (batches, stock counts, totals, emergency top-ups)."""
+    """Run the restaurant day by day. Returns (batches, stock counts, totals, emergency top-ups, adjustments)."""
     rng = random.Random(SEED + 1)  # separate from the sales generator, so sales never change
     thai = THAI
     batches = {ing: [] for ing in INGREDIENTS}
     counts = []
     totals = {ing: {"expected": 0.0, "used": 0.0, "lost": 0.0, "discarded": 0.0} for ing in INGREDIENTS}
+    adjustments = []  # stock that left the shelf without being cooked
     emergencies = 0
 
     def add_batch(ing, day, qty, kind, price_factor=None):
@@ -214,6 +215,10 @@ def simulate_stock(sales):
             for b in batches[ing]:
                 if b["expires_at"] and b["qty_remaining"] > 0 and day > b["expires_at"] + timedelta(days=DISCARD_AFTER):
                     totals[ing]["discarded"] += b["qty_remaining"]
+                    if b["qty_remaining"] >= 0.001:
+                        adjustments.append({"ingredient": ing, "day": day, "reason": "discard",
+                                            "qty_change": -round(b["qty_remaining"], 3),
+                                            "note": "expired stock thrown away"})
                     b["qty_remaining"] = 0.0
 
             # 2. deliveries: order up to what the next days need, plus the planted extras
@@ -244,6 +249,9 @@ def simulate_stock(sales):
             if unit == "pcs":
                 actual = round(actual)
             lost = sum(q for d, i, q in LOSSES if d == day and i == ing)
+            if lost:
+                adjustments.append({"ingredient": ing, "day": day, "reason": "loss",
+                                    "qty_change": -lost, "note": "spilled or fridge failure"})
             short = take(ing, day, actual + lost)
             if short > 0:  # ran out: someone buys more at a nearby market
                 emergencies += 1
@@ -258,7 +266,7 @@ def simulate_stock(sales):
             counted = int(total) if unit == "pcs" else round(total / 10) * 10
             counts.append({"ingredient": ing, "counted_at": day, "counted_qty": counted})
 
-    return [b for ing in INGREDIENTS for b in batches[ing]], counts, totals, emergencies
+    return [b for ing in INGREDIENTS for b in batches[ing]], counts, totals, emergencies, adjustments
 
 
 # ---------- output files ----------
@@ -281,7 +289,7 @@ def values(rows):
     return ",\n  ".join("(" + ", ".join(r) + ")" for r in rows)
 
 
-def write_seed(path, sales, batches, counts):
+def write_seed(path, sales, batches, counts, adjustments):
     biz = sql_str(BUSINESS)
     owner, staff = sql_str("demo_owner"), sql_str("demo_staff")
     users = [(sql_str(u), sql_str(n), sql_str(f"{u}@mise.test"),
@@ -300,6 +308,9 @@ def write_seed(path, sales, batches, counts):
                   for b in sorted(batches, key=lambda b: (b["received_at"], b["ingredient"]))]
     count_rows = [(sql_str(c["ingredient"]), sql_str(f"{c['counted_at']} 22:00:00+07"), f"{c['counted_qty']:.3f}")
                   for c in counts]
+    adjustment_rows = [(sql_str(a["ingredient"]), f"{a['qty_change']:.3f}", sql_str(a["reason"]),
+                        sql_str(a["day"]), sql_str(a["note"]))
+                       for a in sorted(adjustments, key=lambda a: (a["day"], a["ingredient"]))]
     upload_rows, sale_rows = [], []
     for day, items in sales.items():
         filename = f"sales_{day}.csv"
@@ -314,11 +325,18 @@ def write_seed(path, sales, batches, counts):
 
 BEGIN;
 
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM businesses WHERE name = {biz}) THEN
+    RAISE EXCEPTION 'The demo business already exists. To reload: TRUNCATE businesses RESTART IDENTITY CASCADE;';
+  END IF;
+END $$;
+
 INSERT INTO businesses (name) VALUES ({biz});
 
 INSERT INTO users (business_id, name, username, email, password_hash, role)
 SELECT b.id, v.name, v.username, v.email, v.hash, v.role
-FROM businesses b,
+FROM businesses b CROSS JOIN
 (VALUES
   {values([(u, n, e, h, r) for u, n, e, h, r in users])}
 ) AS v(username, name, email, hash, role)
@@ -326,7 +344,7 @@ WHERE b.name = {biz};
 
 INSERT INTO ingredients (business_id, name, unit, cost_per_unit, min_level, max_level)
 SELECT b.id, v.name, v.unit, v.cost, v.min_level, v.max_level
-FROM businesses b,
+FROM businesses b CROSS JOIN
 (VALUES
   {values(ingredients)}
 ) AS v(name, unit, cost, min_level, max_level)
@@ -334,50 +352,67 @@ WHERE b.name = {biz};
 
 INSERT INTO menu_items (business_id, name, price)
 SELECT b.id, v.name, v.price
-FROM businesses b,
+FROM businesses b CROSS JOIN
 (VALUES
   {values(menu)}
 ) AS v(name, price)
 WHERE b.name = {biz};
 
-INSERT INTO recipes (menu_item_id, ingredient_id, manual_qty)
-SELECT m.id, i.id, v.qty
-FROM (VALUES
+INSERT INTO recipes (menu_item_id, ingredient_id, business_id, manual_qty)
+SELECT m.id, i.id, b.id, v.qty
+FROM businesses b CROSS JOIN
+(VALUES
   {values(recipes)}
 ) AS v(item, ingredient, qty)
-JOIN menu_items m ON m.name = v.item
-JOIN ingredients i ON i.name = v.ingredient;
+JOIN menu_items m ON m.business_id = b.id AND m.name = v.item
+JOIN ingredients i ON i.business_id = b.id AND i.name = v.ingredient
+WHERE b.name = {biz};
 
 INSERT INTO ingredient_batches (ingredient_id, qty_received, qty_remaining, unit_cost, received_at, expires_at)
 SELECT i.id, v.qty_received, v.qty_remaining, v.unit_cost, v.received_at::date, v.expires_at::date
-FROM (VALUES
+FROM businesses b CROSS JOIN
+(VALUES
   {values(batch_rows)}
 ) AS v(ingredient, qty_received, qty_remaining, unit_cost, received_at, expires_at)
-JOIN ingredients i ON i.name = v.ingredient;
+JOIN ingredients i ON i.business_id = b.id AND i.name = v.ingredient
+WHERE b.name = {biz};
 
 INSERT INTO stock_counts (ingredient_id, counted_qty, counted_at, counted_by)
 SELECT i.id, v.qty, v.counted_at::timestamptz, (SELECT id FROM users WHERE username = {staff})
-FROM (VALUES
+FROM businesses b CROSS JOIN
+(VALUES
   {values(count_rows)}
 ) AS v(ingredient, counted_at, qty)
-JOIN ingredients i ON i.name = v.ingredient;
+JOIN ingredients i ON i.business_id = b.id AND i.name = v.ingredient
+WHERE b.name = {biz};
+
+INSERT INTO stock_adjustments (ingredient_id, qty_change, reason, adjusted_on, note, created_by)
+SELECT i.id, v.qty_change, v.reason, v.adjusted_on::date, v.note, (SELECT id FROM users WHERE username = {staff})
+FROM businesses b CROSS JOIN
+(VALUES
+  {values(adjustment_rows)}
+) AS v(ingredient, qty_change, reason, adjusted_on, note)
+JOIN ingredients i ON i.business_id = b.id AND i.name = v.ingredient
+WHERE b.name = {biz};
 
 INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end, status, created_at)
 SELECT b.id, (SELECT id FROM users WHERE username = {owner}), v.filename, v.day::date, v.day::date,
        'imported', v.created_at::timestamptz
-FROM businesses b,
+FROM businesses b CROSS JOIN
 (VALUES
   {values(upload_rows)}
 ) AS v(filename, day, created_at)
 WHERE b.name = {biz};
 
-INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity)
-SELECT m.business_id, m.id, u.id, u.period_start, v.qty
-FROM (VALUES
+INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price)
+SELECT b.id, m.id, u.id, u.period_start, v.qty, m.price
+FROM businesses b CROSS JOIN
+(VALUES
   {values(sale_rows)}
 ) AS v(filename, item, qty)
-JOIN uploads u ON u.filename = v.filename
-JOIN menu_items m ON m.name = v.item;
+JOIN uploads u ON u.business_id = b.id AND u.filename = v.filename
+JOIN menu_items m ON m.business_id = b.id AND m.name = v.item
+WHERE b.name = {biz};
 
 COMMIT;
 """
@@ -442,8 +477,8 @@ if __name__ == "__main__":
     for day, items in list(sales.items())[:7]:
         print(day, day.strftime("%a"), sum(items.values()), "items")
 
-    batches, counts, totals, emergencies = simulate_stock(sales)
-    print(f"\n{len(batches)} batches ({emergencies} emergency top-ups), {len(counts)} stock counts")
+    batches, counts, totals, emergencies, adjustments = simulate_stock(sales)
+    print(f"\n{len(batches)} batches ({emergencies} emergency top-ups), {len(counts)} stock counts, {len(adjustments)} stock adjustments")
     print(f"\nStock at the end of {END}:")
     for ing, (unit, cost, shelf) in INGREDIENTS.items():
         mine = [b for b in batches if b["ingredient"] == ing and b["qty_remaining"] > 0]
@@ -468,7 +503,7 @@ if __name__ == "__main__":
         extra = t["used"] + t["lost"] + t["discarded"] - t["expected"]
         print(f"{ing:<14} expected {t['expected']:>9,.0f}  extra {extra:>8,.0f} ({extra / t['expected'] * 100:>5.1f}%)")
 
-    n_sales = write_seed(ROOT / "db" / "seeds" / "001_demo.sql", sales, batches, counts)
+    n_sales = write_seed(ROOT / "db" / "seeds" / "001_demo.sql", sales, batches, counts, adjustments)
     write_sample_csv(ROOT / "data" / "sample_sales.csv", next_day, all_sales[next_day])
     write_answer_key(ROOT / "data" / "answer_key.json", totals, next_day)
     print(f"\nWrote db/seeds/001_demo.sql ({n_sales} sales rows), data/sample_sales.csv ({next_day}), data/answer_key.json")

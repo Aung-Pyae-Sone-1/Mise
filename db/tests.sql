@@ -1,153 +1,108 @@
-\set VERBOSITY terse
+-- Constraint tests. Run from /db:  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql
+--
+-- Each "expect_error" test tries something invalid and checks that Postgres refuses it
+-- with the RIGHT kind of error (so a test cannot pass for the wrong reason).
+-- If anything unexpected happens the script stops with "TEST FAILED". At the end it
+-- lists every test that passed. Everything is rolled back, so nothing is saved.
+-- Plain SQL only (no psql commands), so any client can run it.
+
 BEGIN;
 
--- setup: one valid row of each kind (rolled back at the end)
-INSERT INTO businesses (name) VALUES ('Test Cafe') RETURNING id AS biz \gset
-INSERT INTO users (business_id, name, email, username, password_hash, role)
-  VALUES (:biz, 'Ann', 'ann@test.local', 'ann', 'x', 'owner') RETURNING id AS usr \gset
-INSERT INTO ingredients (business_id, name, unit, cost_per_unit)
-  VALUES (:biz, 'Chicken', 'g', 0.0120) RETURNING id AS ing \gset
-INSERT INTO menu_items (business_id, name, price)
-  VALUES (:biz, 'Pho', 120) RETURNING id AS item \gset
-INSERT INTO recipes (menu_item_id, ingredient_id, manual_qty)
-  VALUES (:item, :ing, 150);
-INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end)
-  VALUES (:biz, :usr, 'day.csv', '2026-11-01', '2026-11-01') RETURNING id AS upl \gset
-INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity)
-  VALUES (:biz, :item, :upl, '2026-11-01', 3);
-INSERT INTO sales_summaries (upload_id, summary_text, source)
-  VALUES (:upl, 'ok', 'template');
+-- helpers (live only in this session)
+CREATE TEMP TABLE results (n serial, label text);
 
-\echo TEST 1: role 'boss' -> expect ERROR
-SAVEPOINT t;
-INSERT INTO users (business_id, name, email, username, password_hash, role)
-  VALUES (:biz, 'Bob', 'bob@test.local', 'bob', 'x', 'boss');
-ROLLBACK TO t;
+CREATE PROCEDURE pg_temp.expect_error(label text, sqlstates text, stmt text)
+LANGUAGE plpgsql AS $$
+BEGIN
+  BEGIN
+    EXECUTE stmt;
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLSTATE = ANY (string_to_array(sqlstates, ',')) THEN
+      INSERT INTO results (label) VALUES ('refused: ' || label);
+      RETURN;
+    END IF;
+    RAISE EXCEPTION 'TEST FAILED (%): expected error %, got % %', label, sqlstates, SQLSTATE, SQLERRM;
+  END;
+  RAISE EXCEPTION 'TEST FAILED (%): the statement was accepted but must be refused', label;
+END $$;
 
-\echo TEST 2: duplicate email -> expect ERROR
-SAVEPOINT t;
-INSERT INTO users (business_id, name, email, username, password_hash, role)
-  VALUES (:biz, 'Ann2', 'ann@test.local', 'ann2', 'x', 'staff');
-ROLLBACK TO t;
+CREATE PROCEDURE pg_temp.expect_ok(label text, stmt text)
+LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE stmt;
+  INSERT INTO results (label) VALUES ('accepted: ' || label);
+EXCEPTION WHEN OTHERS THEN
+  RAISE EXCEPTION 'TEST FAILED (%): should be accepted, got % %', label, SQLSTATE, SQLERRM;
+END $$;
 
-\echo TEST 2b: duplicate username -> expect ERROR
-SAVEPOINT t;
-INSERT INTO users (business_id, name, email, username, password_hash, role)
-  VALUES (:biz, 'Ann3', 'ann3@test.local', 'ann', 'x', 'staff');
-ROLLBACK TO t;
+-- setup: two businesses, each with a few valid rows
+DO $$
+DECLARE b1 bigint; b2 bigint; usr bigint; i1 bigint; i2 bigint; m1 bigint; m2 bigint; up1 bigint; up2 bigint;
+BEGIN
+  INSERT INTO businesses (name) VALUES ('Test Cafe') RETURNING id INTO b1;
+  INSERT INTO businesses (name) VALUES ('Other Cafe') RETURNING id INTO b2;
+  INSERT INTO users (business_id, name, email, username, password_hash, role)
+    VALUES (b1, 'Ann', 'ann@test.local', 'ann', 'x', 'owner') RETURNING id INTO usr;
+  INSERT INTO ingredients (business_id, name, unit, cost_per_unit) VALUES (b1, 'Chicken', 'g', 0.0120) RETURNING id INTO i1;
+  INSERT INTO ingredients (business_id, name, unit, cost_per_unit) VALUES (b2, 'Beef', 'g', 0.0300) RETURNING id INTO i2;
+  INSERT INTO menu_items (business_id, name, price) VALUES (b1, 'Pho', 120) RETURNING id INTO m1;
+  INSERT INTO menu_items (business_id, name, price) VALUES (b2, 'Burger', 150) RETURNING id INTO m2;
+  INSERT INTO recipes (menu_item_id, ingredient_id, business_id, manual_qty) VALUES (m1, i1, b1, 150);
+  INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end)
+    VALUES (b1, usr, 'day.csv', '2026-11-01', '2026-11-01') RETURNING id INTO up1;
+  INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end)
+    VALUES (b2, usr, 'other.csv', '2026-11-01', '2026-11-01') RETURNING id INTO up2;
+  INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price)
+    VALUES (b1, m1, up1, '2026-11-01', 3, 120);
+  INSERT INTO sales_summaries (upload_id, summary_text, source) VALUES (up1, 'ok', 'template');
+  CREATE TEMP TABLE ids AS SELECT b1, b2, usr, i1, i2, m1, m2, up1, up2;
+END $$;
 
-\echo TEST 3: user for a business that does not exist -> expect ERROR
-SAVEPOINT t;
-INSERT INTO users (business_id, name, email, username, password_hash, role)
-  VALUES (999999999, 'Cy', 'cy@test.local', 'cy', 'x', 'staff');
-ROLLBACK TO t;
+CALL pg_temp.expect_error($l$role 'boss'$l$, '23514', $q$INSERT INTO users (business_id, name, email, username, password_hash, role) VALUES ((SELECT b1 FROM ids), 'Bob', 'bob@test.local', 'bob', 'x', 'boss')$q$);
+CALL pg_temp.expect_error($l$duplicate email$l$, '23505', $q$INSERT INTO users (business_id, name, email, username, password_hash, role) VALUES ((SELECT b1 FROM ids), 'Ann2', 'ann@test.local', 'ann2', 'x', 'staff')$q$);
+CALL pg_temp.expect_error($l$duplicate username$l$, '23505', $q$INSERT INTO users (business_id, name, email, username, password_hash, role) VALUES ((SELECT b1 FROM ids), 'Ann3', 'ann3@test.local', 'ann', 'x', 'staff')$q$);
+CALL pg_temp.expect_error($l$email differs only by capital letters$l$, '23505', $q$INSERT INTO users (business_id, name, email, username, password_hash, role) VALUES ((SELECT b1 FROM ids), 'Ann4', 'ANN@test.local', 'ann4', 'x', 'staff')$q$);
+CALL pg_temp.expect_error($l$username differs only by capital letters$l$, '23505', $q$INSERT INTO users (business_id, name, email, username, password_hash, role) VALUES ((SELECT b1 FROM ids), 'Ann5', 'ann5@test.local', 'ANN', 'x', 'staff')$q$);
+CALL pg_temp.expect_error($l$user for a business that does not exist$l$, '23503', $q$INSERT INTO users (business_id, name, email, username, password_hash, role) VALUES (999999999, 'Cy', 'cy@test.local', 'cy', 'x', 'staff')$q$);
+CALL pg_temp.expect_error($l$business with no name$l$, '23502', $q$INSERT INTO businesses (name) VALUES (NULL)$q$);
+CALL pg_temp.expect_error($l$same ingredient name twice in one business$l$, '23505', $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b1 FROM ids), 'Chicken', 'g')$q$);
+CALL pg_temp.expect_error($l$unit 'kg'$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b1 FROM ids), 'Rice', 'kg')$q$);
+CALL pg_temp.expect_error($l$negative ingredient cost$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit, cost_per_unit) VALUES ((SELECT b1 FROM ids), 'Rice', 'g', -1)$q$);
+CALL pg_temp.expect_error($l$min_level greater than max_level$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit, min_level, max_level) VALUES ((SELECT b1 FROM ids), 'Rice', 'g', 500, 100)$q$);
+CALL pg_temp.expect_error($l$batch remaining more than received$l$, '23514', $q$INSERT INTO ingredient_batches (ingredient_id, qty_received, qty_remaining, received_at) VALUES ((SELECT i1 FROM ids), 100, 200, '2026-11-01')$q$);
+CALL pg_temp.expect_error($l$batch expires before it was received$l$, '23514', $q$INSERT INTO ingredient_batches (ingredient_id, qty_received, qty_remaining, received_at, expires_at) VALUES ((SELECT i1 FROM ids), 100, 100, '2026-11-10', '2026-11-01')$q$);
+CALL pg_temp.expect_error($l$batch received quantity 0$l$, '23514', $q$INSERT INTO ingredient_batches (ingredient_id, qty_received, qty_remaining, received_at) VALUES ((SELECT i1 FROM ids), 0, 0, '2026-11-01')$q$);
+CALL pg_temp.expect_error($l$batch without a received date$l$, '23502', $q$INSERT INTO ingredient_batches (ingredient_id, qty_received, qty_remaining) VALUES ((SELECT i1 FROM ids), 100, 100)$q$);
+CALL pg_temp.expect_error($l$negative menu price$l$, '23514', $q$INSERT INTO menu_items (business_id, name, price) VALUES ((SELECT b1 FROM ids), 'Free lunch', -5)$q$);
+CALL pg_temp.expect_error($l$same ingredient twice in one recipe$l$, '23505', $q$INSERT INTO recipes (menu_item_id, ingredient_id, business_id, manual_qty) VALUES ((SELECT m1 FROM ids), (SELECT i1 FROM ids), (SELECT b1 FROM ids), 10)$q$);
+CALL pg_temp.expect_error($l$recipe quantity 0$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b1 FROM ids), 'Salt', 'g'); INSERT INTO recipes (menu_item_id, ingredient_id, business_id, manual_qty) VALUES ((SELECT m1 FROM ids), (SELECT id FROM ingredients WHERE name = 'Salt'), (SELECT b1 FROM ids), 0)$q$);
+CALL pg_temp.expect_error($l$recipe with no quantity at all$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b1 FROM ids), 'Pepper', 'g'); INSERT INTO recipes (menu_item_id, ingredient_id, business_id) VALUES ((SELECT m1 FROM ids), (SELECT id FROM ingredients WHERE name = 'Pepper'), (SELECT b1 FROM ids))$q$);
+CALL pg_temp.expect_error($l$recipe joining another business's ingredient$l$, '23503', $q$INSERT INTO recipes (menu_item_id, ingredient_id, business_id, manual_qty) VALUES ((SELECT m1 FROM ids), (SELECT i2 FROM ids), (SELECT b1 FROM ids), 10)$q$);
+CALL pg_temp.expect_error($l$recipe joining another business's menu item$l$, '23503', $q$INSERT INTO recipes (menu_item_id, ingredient_id, business_id, manual_qty) VALUES ((SELECT m2 FROM ids), (SELECT i1 FROM ids), (SELECT b1 FROM ids), 10)$q$);
+CALL pg_temp.expect_error($l$upload ends before it starts$l$, '23514', $q$INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end) VALUES ((SELECT b1 FROM ids), (SELECT usr FROM ids), 'bad.csv', '2026-11-05', '2026-11-01')$q$);
+CALL pg_temp.expect_error($l$upload status 'done'$l$, '23514', $q$INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end, status) VALUES ((SELECT b1 FROM ids), (SELECT usr FROM ids), 'bad.csv', '2026-11-01', '2026-11-01', 'done')$q$);
+CALL pg_temp.expect_error($l$sale quantity 0$l$, '23514', $q$INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price) VALUES ((SELECT b1 FROM ids), (SELECT m1 FROM ids), (SELECT up1 FROM ids), '2026-11-01', 0, 120)$q$);
+CALL pg_temp.expect_error($l$sale without a price$l$, '23502', $q$INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity) VALUES ((SELECT b1 FROM ids), (SELECT m1 FROM ids), (SELECT up1 FROM ids), '2026-11-01', 1)$q$);
+CALL pg_temp.expect_error($l$sale with a negative price$l$, '23514', $q$INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price) VALUES ((SELECT b1 FROM ids), (SELECT m1 FROM ids), (SELECT up1 FROM ids), '2026-11-01', 1, -1)$q$);
+CALL pg_temp.expect_error($l$sale of a menu item that does not exist$l$, '23503', $q$INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price) VALUES ((SELECT b1 FROM ids), 999999999, (SELECT up1 FROM ids), '2026-11-01', 1, 120)$q$);
+CALL pg_temp.expect_error($l$sale of another business's menu item$l$, '23503', $q$INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price) VALUES ((SELECT b1 FROM ids), (SELECT m2 FROM ids), (SELECT up1 FROM ids), '2026-11-01', 1, 150)$q$);
+CALL pg_temp.expect_error($l$sale in another business's upload$l$, '23503', $q$INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price) VALUES ((SELECT b1 FROM ids), (SELECT m1 FROM ids), (SELECT up2 FROM ids), '2026-11-01', 1, 120)$q$);
+CALL pg_temp.expect_error($l$second summary for the same upload$l$, '23505', $q$INSERT INTO sales_summaries (upload_id, summary_text, source) VALUES ((SELECT up1 FROM ids), 'again', 'llm')$q$);
+CALL pg_temp.expect_error($l$summary source 'gpt'$l$, '23514', $q$INSERT INTO sales_summaries (upload_id, summary_text, source) VALUES ((SELECT up2 FROM ids), 'x', 'gpt')$q$);
+CALL pg_temp.expect_error($l$adjustment of 0$l$, '23514', $q$INSERT INTO stock_adjustments (ingredient_id, qty_change, reason, adjusted_on) VALUES ((SELECT i1 FROM ids), 0, 'correction', '2026-11-01')$q$);
+CALL pg_temp.expect_error($l$discard that adds stock$l$, '23514', $q$INSERT INTO stock_adjustments (ingredient_id, qty_change, reason, adjusted_on) VALUES ((SELECT i1 FROM ids), 50, 'discard', '2026-11-01')$q$);
+CALL pg_temp.expect_error($l$adjustment reason 'oops'$l$, '23514', $q$INSERT INTO stock_adjustments (ingredient_id, qty_change, reason, adjusted_on) VALUES ((SELECT i1 FROM ids), -5, 'oops', '2026-11-01')$q$);
+CALL pg_temp.expect_error($l$adjustment without a date$l$, '23502', $q$INSERT INTO stock_adjustments (ingredient_id, qty_change, reason) VALUES ((SELECT i1 FROM ids), -5, 'loss')$q$);
+CALL pg_temp.expect_error($l$delete a user who has uploads$l$, '23503,23001', $q$DELETE FROM users WHERE id = (SELECT usr FROM ids)$q$);
+CALL pg_temp.expect_error($l$delete an ingredient used in a recipe$l$, '23503,23001', $q$DELETE FROM ingredients WHERE id = (SELECT i1 FROM ids)$q$);
+CALL pg_temp.expect_error($l$delete a menu item that has sales$l$, '23503,23001', $q$DELETE FROM menu_items WHERE id = (SELECT m1 FROM ids)$q$);
 
-\echo TEST 4: business with no name -> expect ERROR
-SAVEPOINT t;
-INSERT INTO businesses (name) VALUES (NULL);
-ROLLBACK TO t;
+CALL pg_temp.expect_ok($l$a discard that removes stock is accepted$l$, $q$INSERT INTO stock_adjustments (ingredient_id, qty_change, reason, adjusted_on) VALUES ((SELECT i1 FROM ids), -10, 'discard', '2026-11-01')$q$);
+CALL pg_temp.expect_ok($l$a correction that adds stock is accepted$l$, $q$INSERT INTO stock_adjustments (ingredient_id, qty_change, reason, adjusted_on) VALUES ((SELECT i1 FROM ids), 25, 'correction', '2026-11-01')$q$);
+CALL pg_temp.expect_ok($l$a sale in its own business is accepted$l$, $q$INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price) VALUES ((SELECT b2 FROM ids), (SELECT m2 FROM ids), (SELECT up2 FROM ids), '2026-11-01', 2, 150)$q$);
+CALL pg_temp.expect_ok($l$the same name in another business is accepted$l$, $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b2 FROM ids), 'Chicken', 'g')$q$);
 
-\echo TEST 5: same ingredient name twice in one business -> expect ERROR
-SAVEPOINT t;
-INSERT INTO ingredients (business_id, name, unit) VALUES (:biz, 'Chicken', 'g');
-ROLLBACK TO t;
-
-\echo TEST 6: unit 'kg' -> expect ERROR
-SAVEPOINT t;
-INSERT INTO ingredients (business_id, name, unit) VALUES (:biz, 'Rice', 'kg');
-ROLLBACK TO t;
-
-\echo TEST 7: negative cost -> expect ERROR
-SAVEPOINT t;
-INSERT INTO ingredients (business_id, name, unit, cost_per_unit)
-  VALUES (:biz, 'Rice', 'g', -1);
-ROLLBACK TO t;
-
-\echo TEST 8: min_level greater than max_level -> expect ERROR
-SAVEPOINT t;
-INSERT INTO ingredients (business_id, name, unit, min_level, max_level)
-  VALUES (:biz, 'Rice', 'g', 500, 100);
-ROLLBACK TO t;
-
-\echo TEST 9: batch remaining more than received -> expect ERROR
-SAVEPOINT t;
-INSERT INTO ingredient_batches (ingredient_id, qty_received, qty_remaining)
-  VALUES (:ing, 100, 200);
-ROLLBACK TO t;
-
-\echo TEST 10: batch expires before it was received -> expect ERROR
-SAVEPOINT t;
-INSERT INTO ingredient_batches (ingredient_id, qty_received, qty_remaining, received_at, expires_at)
-  VALUES (:ing, 100, 100, '2026-11-10', '2026-11-01');
-ROLLBACK TO t;
-
-\echo TEST 11: batch received quantity 0 -> expect ERROR
-SAVEPOINT t;
-INSERT INTO ingredient_batches (ingredient_id, qty_received, qty_remaining)
-  VALUES (:ing, 0, 0);
-ROLLBACK TO t;
-
-\echo TEST 12: negative menu price -> expect ERROR
-SAVEPOINT t;
-INSERT INTO menu_items (business_id, name, price) VALUES (:biz, 'Free lunch', -5);
-ROLLBACK TO t;
-
-\echo TEST 13: same ingredient twice in one recipe -> expect ERROR
-SAVEPOINT t;
-INSERT INTO recipes (menu_item_id, ingredient_id, manual_qty) VALUES (:item, :ing, 10);
-ROLLBACK TO t;
-
-\echo TEST 14: manual quantity 0 -> expect ERROR
-SAVEPOINT t;
-INSERT INTO ingredients (business_id, name, unit) VALUES (:biz, 'Salt', 'g');
-INSERT INTO recipes (menu_item_id, ingredient_id, manual_qty)
-  VALUES (:item, (SELECT id FROM ingredients WHERE name = 'Salt'), 0);
-ROLLBACK TO t;
-
-\echo TEST 15: upload ends before it starts -> expect ERROR
-SAVEPOINT t;
-INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end)
-  VALUES (:biz, :usr, 'bad.csv', '2026-11-05', '2026-11-01');
-ROLLBACK TO t;
-
-\echo TEST 16: upload status 'done' -> expect ERROR
-SAVEPOINT t;
-INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end, status)
-  VALUES (:biz, :usr, 'bad.csv', '2026-11-01', '2026-11-01', 'done');
-ROLLBACK TO t;
-
-\echo TEST 17: sale quantity 0 -> expect ERROR
-SAVEPOINT t;
-INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity)
-  VALUES (:biz, :item, :upl, '2026-11-01', 0);
-ROLLBACK TO t;
-
-\echo TEST 18: sale of a menu item that does not exist -> expect ERROR
-SAVEPOINT t;
-INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity)
-  VALUES (:biz, 999999999, :upl, '2026-11-01', 1);
-ROLLBACK TO t;
-
-\echo TEST 19: second summary for the same upload -> expect ERROR
-SAVEPOINT t;
-INSERT INTO sales_summaries (upload_id, summary_text, source) VALUES (:upl, 'again', 'llm');
-ROLLBACK TO t;
-
-\echo TEST 20: summary source 'gpt' -> expect ERROR
-SAVEPOINT t;
-INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end)
-  VALUES (:biz, :usr, 'two.csv', '2026-11-02', '2026-11-02') RETURNING id AS upl2 \gset
-INSERT INTO sales_summaries (upload_id, summary_text, source) VALUES (:upl2, 'x', 'gpt');
-ROLLBACK TO t;
-
-\echo TEST 21: delete a user who has uploads -> expect ERROR
-SAVEPOINT t;
-DELETE FROM users WHERE id = :usr;
-ROLLBACK TO t;
-
-\echo TEST 22: delete an ingredient used in a recipe -> expect ERROR
-SAVEPOINT t;
-DELETE FROM ingredients WHERE id = :ing;
-ROLLBACK TO t;
+SELECT count(*) || ' tests passed' AS result FROM results;
+SELECT label FROM results ORDER BY n;
 
 ROLLBACK;

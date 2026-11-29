@@ -6,11 +6,18 @@
 
 BEGIN;
 
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM businesses WHERE name = 'Mise Trattoria') THEN
+    RAISE EXCEPTION 'The demo business already exists. To reload: TRUNCATE businesses RESTART IDENTITY CASCADE;';
+  END IF;
+END $$;
+
 INSERT INTO businesses (name) VALUES ('Mise Trattoria');
 
 INSERT INTO users (business_id, name, username, email, password_hash, role)
 SELECT b.id, v.name, v.username, v.email, v.hash, v.role
-FROM businesses b,
+FROM businesses b CROSS JOIN
 (VALUES
   ('demo_owner', 'Demo Owner', 'demo_owner@mise.test', '$2b$12$misemisemisemisemisemOh32iGTg6xJhG/iC6QWTHJS8lFCQ8D1m', 'owner'),
   ('demo_staff', 'Demo Staff', 'demo_staff@mise.test', '$2b$12$misemisemisemisemisemOlWSuq6s1KeDYRqVbzI3yESm8cynAg6y', 'staff')
@@ -19,7 +26,7 @@ WHERE b.name = 'Mise Trattoria';
 
 INSERT INTO ingredients (business_id, name, unit, cost_per_unit, min_level, max_level)
 SELECT b.id, v.name, v.unit, v.cost, v.min_level, v.max_level
-FROM businesses b,
+FROM businesses b CROSS JOIN
 (VALUES
   ('ribeye beef', 'g', 1.1000, 7200.000, 48000.000),
   ('minced beef', 'g', 0.3500, 2700.000, 18000.000),
@@ -41,7 +48,7 @@ WHERE b.name = 'Mise Trattoria';
 
 INSERT INTO menu_items (business_id, name, price)
 SELECT b.id, v.name, v.price
-FROM businesses b,
+FROM businesses b CROSS JOIN
 (VALUES
   ('Ribeye Steak 200 g', 790.00),
   ('Ribeye Steak 300 g', 1090.00),
@@ -57,9 +64,10 @@ FROM businesses b,
 ) AS v(name, price)
 WHERE b.name = 'Mise Trattoria';
 
-INSERT INTO recipes (menu_item_id, ingredient_id, manual_qty)
-SELECT m.id, i.id, v.qty
-FROM (VALUES
+INSERT INTO recipes (menu_item_id, ingredient_id, business_id, manual_qty)
+SELECT m.id, i.id, b.id, v.qty
+FROM businesses b CROSS JOIN
+(VALUES
   ('Ribeye Steak 200 g', 'ribeye beef', 200.000),
   ('Ribeye Steak 200 g', 'butter', 15.000),
   ('Ribeye Steak 200 g', 'garlic', 4.000),
@@ -89,12 +97,14 @@ FROM (VALUES
   ('Americano', 'coffee beans', 18.000),
   ('Water', 'bottled water', 1.000)
 ) AS v(item, ingredient, qty)
-JOIN menu_items m ON m.name = v.item
-JOIN ingredients i ON i.name = v.ingredient;
+JOIN menu_items m ON m.business_id = b.id AND m.name = v.item
+JOIN ingredients i ON i.business_id = b.id AND i.name = v.ingredient
+WHERE b.name = 'Mise Trattoria';
 
 INSERT INTO ingredient_batches (ingredient_id, qty_received, qty_remaining, unit_cost, received_at, expires_at)
 SELECT i.id, v.qty_received, v.qty_remaining, v.unit_cost, v.received_at::date, v.expires_at::date
-FROM (VALUES
+FROM businesses b CROSS JOIN
+(VALUES
   ('beer', 96.000, 0.000, 77.6871, '2026-10-03', NULL),
   ('bottled water', 96.000, 0.000, 5.8987, '2026-10-03', NULL),
   ('butter', 2000.000, 0.000, 0.3904, '2026-10-03', '2026-11-02'),
@@ -275,11 +285,13 @@ FROM (VALUES
   ('ribeye beef', 27500.000, 10572.466, 1.1021, '2026-11-26', '2026-12-01'),
   ('tomato sauce', 12000.000, 2945.943, 0.0804, '2026-11-26', '2026-12-06')
 ) AS v(ingredient, qty_received, qty_remaining, unit_cost, received_at, expires_at)
-JOIN ingredients i ON i.name = v.ingredient;
+JOIN ingredients i ON i.business_id = b.id AND i.name = v.ingredient
+WHERE b.name = 'Mise Trattoria';
 
 INSERT INTO stock_counts (ingredient_id, counted_qty, counted_at, counted_by)
 SELECT i.id, v.qty, v.counted_at::timestamptz, (SELECT id FROM users WHERE username = 'demo_staff')
-FROM (VALUES
+FROM businesses b CROSS JOIN
+(VALUES
   ('ribeye beef', '2026-10-04 22:00:00+07', 14370.000),
   ('minced beef', '2026-10-04 22:00:00+07', 7180.000),
   ('spaghetti', '2026-10-04 22:00:00+07', 11370.000),
@@ -1121,12 +1133,29 @@ FROM (VALUES
   ('coffee beans', '2026-11-28 22:00:00+07', 2420.000),
   ('bottled water', '2026-11-28 22:00:00+07', 71.000)
 ) AS v(ingredient, counted_at, qty)
-JOIN ingredients i ON i.name = v.ingredient;
+JOIN ingredients i ON i.business_id = b.id AND i.name = v.ingredient
+WHERE b.name = 'Mise Trattoria';
+
+INSERT INTO stock_adjustments (ingredient_id, qty_change, reason, adjusted_on, note, created_by)
+SELECT i.id, v.qty_change, v.reason, v.adjusted_on::date, v.note, (SELECT id FROM users WHERE username = 'demo_staff')
+FROM businesses b CROSS JOIN
+(VALUES
+  ('minced beef', -3717.545, 'discard', '2026-10-10', 'expired stock thrown away'),
+  ('minced beef', -1738.070, 'discard', '2026-10-15', 'expired stock thrown away'),
+  ('minced beef', -2380.899, 'discard', '2026-10-22', 'expired stock thrown away'),
+  ('minced beef', -1042.530, 'discard', '2026-11-05', 'expired stock thrown away'),
+  ('minced beef', -2170.690, 'discard', '2026-11-12', 'expired stock thrown away'),
+  ('mascarpone', -2500.000, 'loss', '2026-11-14', 'spilled or fridge failure'),
+  ('minced beef', -3455.744, 'discard', '2026-11-19', 'expired stock thrown away'),
+  ('parmesan', -1400.000, 'loss', '2026-11-27', 'spilled or fridge failure')
+) AS v(ingredient, qty_change, reason, adjusted_on, note)
+JOIN ingredients i ON i.business_id = b.id AND i.name = v.ingredient
+WHERE b.name = 'Mise Trattoria';
 
 INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end, status, created_at)
 SELECT b.id, (SELECT id FROM users WHERE username = 'demo_owner'), v.filename, v.day::date, v.day::date,
        'imported', v.created_at::timestamptz
-FROM businesses b,
+FROM businesses b CROSS JOIN
 (VALUES
   ('sales_2026-10-04.csv', '2026-10-04', '2026-10-04 23:00:00+07'),
   ('sales_2026-10-05.csv', '2026-10-05', '2026-10-05 23:00:00+07'),
@@ -1187,9 +1216,10 @@ FROM businesses b,
 ) AS v(filename, day, created_at)
 WHERE b.name = 'Mise Trattoria';
 
-INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity)
-SELECT m.business_id, m.id, u.id, u.period_start, v.qty
-FROM (VALUES
+INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price)
+SELECT b.id, m.id, u.id, u.period_start, v.qty, m.price
+FROM businesses b CROSS JOIN
+(VALUES
   ('sales_2026-10-04.csv', 'Ribeye Steak 200 g', 18),
   ('sales_2026-10-04.csv', 'Ribeye Steak 300 g', 12),
   ('sales_2026-10-04.csv', 'Spaghetti Bolognese', 10),
@@ -1803,7 +1833,8 @@ FROM (VALUES
   ('sales_2026-11-28.csv', 'Americano', 21),
   ('sales_2026-11-28.csv', 'Water', 36)
 ) AS v(filename, item, qty)
-JOIN uploads u ON u.filename = v.filename
-JOIN menu_items m ON m.name = v.item;
+JOIN uploads u ON u.business_id = b.id AND u.filename = v.filename
+JOIN menu_items m ON m.business_id = b.id AND m.name = v.item
+WHERE b.name = 'Mise Trattoria';
 
 COMMIT;

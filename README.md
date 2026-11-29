@@ -20,31 +20,31 @@ npm install
 npm run migrate                 # applies db/migrations/*.sql, each in its own transaction
 ```
 
-The runner records each file in `schema_migrations` and skips files it has already applied. An old migration is never edited; a change gets a new numbered file.
+The runner records each file (with a checksum) in `schema_migrations` and skips files it has already applied. It refuses to run without `DATABASE_URL`, takes a lock so two runners cannot collide, and stops with an error if an applied migration file was edited. An old migration is never edited; a change gets a new numbered file.
 
 ### Tables
 
 | Group | Tables |
 |---|---|
 | People | `businesses`, `users` (owner and staff roles) |
-| Stock | `ingredients`, `ingredient_batches` (one row per delivery, with its own expiry date), `stock_counts` (history used to learn recipes) |
+| Stock | `ingredients`, `ingredient_batches` (one row per delivery, with its own expiry date), `stock_counts` (history used to learn recipes), `stock_adjustments` (stock thrown away, lost or corrected, so it is not mistaken for cooking) |
 | Menu | `menu_items`, `recipes` |
-| Sales | `uploads`, `sales`, `sales_summaries` |
+| Sales | `uploads`, `sales` (each row keeps the price at the time of sale), `sales_summaries` |
 | History | `audit_log` |
 
-Design choices: `NUMERIC` for money and quantities (never float), identity primary keys, soft deletes (`active = false`) for ingredients, menu items and users, and `ON DELETE` rules chosen per relation (children cascade; anything tied to sales or history blocks the delete).
+Design choices: `NUMERIC` for money and quantities (never float), identity primary keys, soft deletes (`active = false`) for ingredients, menu items and users, and `ON DELETE` rules chosen per relation (children cascade; anything tied to sales or history blocks the delete). Links between rows of one business carry `business_id` in a composite foreign key, so the database itself refuses a recipe that mixes two businesses. Logins are unique regardless of capital letters. Delivery dates are always supplied by the app, because the database clock runs in UTC.
 
 ### Constraint tests
 
 ```
-psql "$DATABASE_URL" -f tests.sql        # run from /db
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql        # run from /db
 ```
 
-`db/tests.sql` tries 22 invalid inserts (negative quantities, bad roles, duplicate names, expiry before delivery, and so on). Every one must fail with a constraint error. The script ends with `ROLLBACK`, so nothing is saved.
+`db/tests.sql` runs 42 checks: invalid data that must be refused (negative quantities, bad roles, duplicate names, rows linking two businesses, and so on) and valid data that must be accepted. Each refusal is checked for the right kind of error, so a test cannot pass for the wrong reason. The script stops with `TEST FAILED` if anything unexpected happens, lists the passed checks at the end, and rolls everything back.
 
 ### Demo data (synthetic)
 
-All demo data is **synthetic**, made by `data/generate.py`. It is an Italian bistro in Bangkok (prices in baht, Thai public holidays), with 11 menu items, 15 ingredients and 56 days of sales ending yesterday. It also simulates deliveries, expiry dates and daily stock counts, with a few planted problems: some dishes use more than their recipe says, and some ingredients are expired, expiring soon or low.
+All demo data is **synthetic**, made by `data/generate.py`. It is an Italian bistro in Bangkok (prices in baht, Thai public holidays), with 11 menu items, 15 ingredients and 56 days of sales ending yesterday. It also simulates deliveries, expiry dates, daily stock counts and discarded or lost stock, with a few planted problems: some dishes use more than their recipe says, and some ingredients are expired, expiring soon or low.
 
 ```
 cd data
