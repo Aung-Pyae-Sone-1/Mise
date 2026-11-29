@@ -1,0 +1,8 @@
+{
+  "name": "mise-db",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "migrate": "node --env-file=../.env migrate.js"
+  }
+}
