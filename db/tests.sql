@@ -3,8 +3,8 @@ BEGIN;
 
 -- setup: one valid row of each kind (rolled back at the end)
 INSERT INTO businesses (name) VALUES ('Test Cafe') RETURNING id AS biz \gset
-INSERT INTO users (business_id, name, email, password_hash, role)
-  VALUES (:biz, 'Ann', 'ann@test.local', 'x', 'owner') RETURNING id AS usr \gset
+INSERT INTO users (business_id, name, email, username, password_hash, role)
+  VALUES (:biz, 'Ann', 'ann@test.local', 'ann', 'x', 'owner') RETURNING id AS usr \gset
 INSERT INTO ingredients (business_id, name, unit, cost_per_unit)
   VALUES (:biz, 'Chicken', 'g', 0.0120) RETURNING id AS ing \gset
 INSERT INTO menu_items (business_id, name, price)
@@ -20,20 +20,26 @@ INSERT INTO sales_summaries (upload_id, summary_text, source)
 
 \echo TEST 1: role 'boss' -> expect ERROR
 SAVEPOINT t;
-INSERT INTO users (business_id, name, email, password_hash, role)
-  VALUES (:biz, 'Bob', 'bob@test.local', 'x', 'boss');
+INSERT INTO users (business_id, name, email, username, password_hash, role)
+  VALUES (:biz, 'Bob', 'bob@test.local', 'bob', 'x', 'boss');
 ROLLBACK TO t;
 
 \echo TEST 2: duplicate email -> expect ERROR
 SAVEPOINT t;
-INSERT INTO users (business_id, name, email, password_hash, role)
-  VALUES (:biz, 'Ann2', 'ann@test.local', 'x', 'staff');
+INSERT INTO users (business_id, name, email, username, password_hash, role)
+  VALUES (:biz, 'Ann2', 'ann@test.local', 'ann2', 'x', 'staff');
+ROLLBACK TO t;
+
+\echo TEST 2b: duplicate username -> expect ERROR
+SAVEPOINT t;
+INSERT INTO users (business_id, name, email, username, password_hash, role)
+  VALUES (:biz, 'Ann3', 'ann3@test.local', 'ann', 'x', 'staff');
 ROLLBACK TO t;
 
 \echo TEST 3: user for a business that does not exist -> expect ERROR
 SAVEPOINT t;
-INSERT INTO users (business_id, name, email, password_hash, role)
-  VALUES (999999999, 'Cy', 'cy@test.local', 'x', 'staff');
+INSERT INTO users (business_id, name, email, username, password_hash, role)
+  VALUES (999999999, 'Cy', 'cy@test.local', 'cy', 'x', 'staff');
 ROLLBACK TO t;
 
 \echo TEST 4: business with no name -> expect ERROR
