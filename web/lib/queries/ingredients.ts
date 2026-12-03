@@ -16,7 +16,7 @@ export type Ingredient = {
 
 const COLUMNS = `id, name, unit, cost_per_unit, min_level, max_level, active, updated_at`;
 
-// stock = what is left in batches that have not expired by `today`.
+// stock = what is left in batches that have not expired by `today` (the business day).
 export async function listIngredients(businessId: number, today: string) {
   const { rows } = await pool.query<Ingredient & { stock: string }>(
     `SELECT i.id, i.name, i.unit, i.cost_per_unit, i.min_level, i.max_level, i.active, i.updated_at,

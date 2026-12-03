@@ -1,7 +1,7 @@
 import { HttpError, requireUser, route } from "@/lib/auth/guard";
 import { createBatch, listBatches } from "@/lib/queries/batches";
+import { currentBusinessDay } from "@/lib/queries/business";
 import { batchCreate } from "@/lib/schemas";
-import { todayInBangkok } from "@/lib/time";
 import { notFound, parseId, readBody } from "@/lib/validate";
 
 export const GET = route(async (_req, ctx: RouteContext<"/api/ingredients/[id]/batches">) => {
@@ -17,7 +17,7 @@ export const POST = route(async (req, ctx: RouteContext<"/api/ingredients/[id]/b
   const id = parseId((await ctx.params).id);
   const input = await readBody(req, batchCreate);
 
-  const today = todayInBangkok();
+  const today = await currentBusinessDay(user.businessId);
   const receivedAt = input.received_at ?? today;
   // "YYYY-MM-DD" strings sort like dates, so > compares them correctly.
   if (receivedAt > today) {

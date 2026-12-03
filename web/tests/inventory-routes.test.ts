@@ -6,7 +6,7 @@ const session = vi.hoisted(() => ({ current: null as null | { user: { id: string
 vi.mock("@/auth", () => ({ auth: async () => session.current }));
 
 import { pool } from "../lib/db";
-import { todayInBangkok } from "../lib/time";
+import { currentBusinessDay } from "../lib/queries/business";
 import * as ingredients from "../app/api/ingredients/route";
 import * as ingredient from "../app/api/ingredients/[id]/route";
 import * as batches from "../app/api/ingredients/[id]/batches/route";
@@ -115,7 +115,7 @@ describe("deliveries (batches)", () => {
     expect(r.status).toBe(201);
     expect(r.json.batch).toMatchObject({
       qty_received: "5000.000", qty_remaining: "5000.000", unit_cost: "0.5500",
-      received_at: todayInBangkok(), expires_at: "2099-01-01",
+      received_at: await currentBusinessDay(w.ownerA.businessId), expires_at: "2099-01-01",
     });
   });
 

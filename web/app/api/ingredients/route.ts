@@ -1,12 +1,12 @@
 import { requireUser, route } from "@/lib/auth/guard";
+import { currentBusinessDay } from "@/lib/queries/business";
 import { createIngredient, listIngredients } from "@/lib/queries/ingredients";
 import { ingredientCreate } from "@/lib/schemas";
-import { todayInBangkok } from "@/lib/time";
 import { readBody } from "@/lib/validate";
 
 export const GET = route(async () => {
   const user = await requireUser("viewDashboard");
-  return Response.json({ ingredients: await listIngredients(user.businessId, todayInBangkok()) });
+  return Response.json({ ingredients: await listIngredients(user.businessId, await currentBusinessDay(user.businessId)) });
 });
 
 export const POST = route(async (req) => {

@@ -58,3 +58,21 @@ export const recipeQty = z
     manual_qty: positive(12, 3),
   })
   .strict();
+
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "must be a time like 22:00");
+const minutesOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+// The same rules as the database (migration 014), checked here first so the
+// owner gets a clear message instead of a general one.
+export const hoursUpdate = z
+  .object({
+    opens_at: clock,
+    closes_at: clock,
+    closing_window_minutes: z.number().int().min(15).max(180),
+  })
+  .strict()
+  .refine((h) => h.opens_at !== h.closes_at, { path: ["closes_at"], message: "must differ from the opening time" })
+  .refine(
+    (h) => ((minutesOf(h.closes_at) - minutesOf(h.opens_at) + 1440) % 1440) + h.closing_window_minutes < 1440,
+    { path: ["closing_window_minutes"], message: "the closing window must end before the next opening" },
+  );
