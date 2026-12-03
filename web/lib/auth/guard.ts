@@ -1,3 +1,4 @@
+import { DatabaseError } from "pg";
 import { auth } from "@/auth";
 import { authorize, HttpError } from "@/lib/auth/authorize";
 import type { Action } from "@/lib/auth/permissions";
@@ -13,6 +14,14 @@ export async function requireUser(action?: Action): Promise<ActiveUser> {
   return authorize(user, action);
 }
 
+// Database rules that the user can break with normal input become clear answers.
+// Their codes: https://www.postgresql.org/docs/16/errcodes-appendix.html
+function fromDatabase(err: DatabaseError): HttpError | null {
+  if (err.code === "23505") return new HttpError(409, "That name is already used");
+  if (err.code === "23514") return new HttpError(400, "A value breaks a rule (for example minimum above maximum)");
+  return null;
+}
+
 type Handler<C> = (req: Request, ctx: C) => Promise<Response>;
 
 // Wraps a route handler: HttpError becomes {error} with its status, anything else
@@ -21,9 +30,11 @@ export function route<C>(handler: Handler<C>): Handler<C> {
   return async (req, ctx) => {
     try {
       return await handler(req, ctx);
-    } catch (err) {
+    } catch (caught) {
+      const err = caught instanceof DatabaseError ? (fromDatabase(caught) ?? caught) : caught;
       if (err instanceof HttpError) {
-        return Response.json({ error: err.message }, { status: err.status });
+        const body = err.details === undefined ? { error: err.message } : { error: err.message, details: err.details };
+        return Response.json(body, { status: err.status });
       }
       console.error(`${req.method} ${new URL(req.url).pathname} failed:`, err);
       return Response.json({ error: "Something went wrong" }, { status: 500 });

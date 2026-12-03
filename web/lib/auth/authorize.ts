@@ -2,9 +2,13 @@ import { can, type Action } from "@/lib/auth/permissions";
 import type { ActiveUser } from "@/lib/queries/users";
 
 // An error that already knows its HTTP status. Routes throw it; route() in
-// guard.ts turns it into a JSON response.
+// guard.ts turns it into a JSON response. details is safe to show the user.
 export class HttpError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+    public details?: unknown,
+  ) {
     super(message);
   }
 }

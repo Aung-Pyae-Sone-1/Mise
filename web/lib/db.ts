@@ -1,4 +1,4 @@
-import { Pool, types } from "pg";
+import { Pool, types, type PoolClient } from "pg";
 
 // A DATE has no time or time zone. Keep it as the text "2026-11-28".
 types.setTypeParser(types.builtins.DATE, (value) => value);
@@ -41,4 +41,26 @@ export const pool = globalForDb.pool ?? createPool();
 
 if (process.env.NODE_ENV !== "production") {
   globalForDb.pool = pool;
+}
+
+// Runs fn inside BEGIN ... COMMIT on ONE connection. If fn throws, everything
+// it did is rolled back, so the database never keeps half a change.
+export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  let broken = false;
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      broken = true; // the connection itself failed; do not reuse it
+    }
+    throw err;
+  } finally {
+    client.release(broken);
+  }
 }
