@@ -1,0 +1,120 @@
+# Database
+
+PostgreSQL 16 with hand-written SQL migrations. There is no ORM: the web app uses the `pg` driver with parameterised queries only.
+
+Built in Phase 1 (migrations `001`–`011`). Phase 3 added `012`–`015` for the backend.
+
+Setup is in the [README](../README.md#1-database).
+
+## Migrations
+
+`db/migrate.js` applies `db/migrations/*.sql` in order, each file in its own transaction. It records each file with a checksum in `schema_migrations` and skips files it has already applied.
+
+It also:
+- refuses to run without `DATABASE_URL`;
+- takes a lock, so two runners cannot collide;
+- stops with an error if an applied file was edited.
+
+An applied migration is never edited; a change gets a new numbered file.
+
+| File | What it adds | Phase |
+|---|---|---|
+| `001_init` | `businesses`, `users` | 1 |
+| `002_inventory` | `ingredients`, `ingredient_batches`, `stock_counts` | 1 |
+| `003_menu` | `menu_items`, `recipes` | 1 |
+| `004_sales` | `uploads`, `sales`, `sales_summaries` | 1 |
+| `005_audit_log` | `audit_log` | 1 |
+| `006_indexes` | Indexes: sales by day, batches by expiry, counts by time, foreign keys | 1 |
+| `007_users_username` | Login by username | 1 |
+| `008_stock_adjustments` | `stock_adjustments` (discard, loss, correction) | 1 |
+| `009_business_integrity` | Composite foreign keys that keep each business's rows apart | 1 |
+| `010_sales_unit_price` | `sales.unit_price` (price at the time of sale) | 1 |
+| `011_hardening` | Case-insensitive unique logins, a recipe needs a quantity, no default delivery date, more indexes | 1 |
+| `012_login_failures` | `login_failures` for the wrong-password limit | 3 |
+| `013_batch_source` | `ingredient_batches.source` (`delivery` or `correction`) | 3 |
+| `014_business_hours` | Opening hours, closing window, `business_day()` functions | 3 |
+| `015_daily_usage_view` | View `v_daily_usage` | 3 |
+
+## Tables
+
+| Group | Tables |
+|---|---|
+| People | `businesses` (with opening hours), `users` (owner and staff roles), `login_failures` |
+| Stock | `ingredients`, `ingredient_batches` (one row per delivery, with its own expiry date), `stock_counts` (history used to learn recipes), `stock_adjustments` (stock thrown away, lost or corrected) |
+| Menu | `menu_items`, `recipes` (a typed-in quantity and a learned quantity per ingredient) |
+| Sales | `uploads`, `sales`, `sales_summaries` |
+| History | `audit_log` |
+
+## Design choices
+
+- `NUMERIC` for money and quantities, never float.
+- Identity primary keys (`BIGINT GENERATED ALWAYS AS IDENTITY`).
+- Soft deletes (`active = false`) for ingredients, menu items and users.
+- `ON DELETE` rules chosen per relation: owned children cascade; anything tied to sales or history blocks the delete.
+- Links between rows of one business carry `business_id` in a composite foreign key, so the database itself refuses a recipe that mixes two businesses.
+- Logins and emails are unique regardless of capital letters.
+- Delivery dates are always supplied by the app (the business day, below), because the database clock runs in UTC.
+- A correction batch (`source = 'correction'`) never has an expiry date.
+
+## Business day (migration 014)
+
+Each business has an opening time, a closing time and a closing window (default 11:00, 22:00 and 60 minutes). Staff upload sales and count stock during the window.
+
+The business day ends at midnight, or at the end of the closing window if that is later. So with a window of 00:30–01:30, the day ends at 01:30, and a count at 01:00 still belongs to the day before. Times are Bangkok time.
+
+The rule is written once, as SQL functions that the app and the views call:
+
+| Function | Returns |
+|---|---|
+| `business_day(business_id, moment)` | The business day a moment belongs to |
+| `business_day_start(business_id, day)` | The moment that business day starts |
+
+The table checks that the times are whole minutes and different, the window is 15 to 180 minutes, and the window ends before the next opening.
+
+## Daily usage view (migration 015)
+
+`v_daily_usage` gives how much of each ingredient really left the shelf each business day:
+
+```
+actual_use = yesterday's count + deliveries + discards and losses (negative) − today's count
+```
+
+- Correction adjustments and correction batches are left out. A count lower than the batches makes a negative correction every evening, so counting it would cancel out the cooking.
+- If an ingredient is counted twice in one business day, the latest count is used.
+- A day without a count on both that day and the day before has no row.
+- It uses `DISTINCT ON` for the latest count, `lag()` to put yesterday's count next to today's, and two lateral joins for deliveries and removals.
+
+On the demo data it returns the same 825 rows as the notebook's usage table, with identical values.
+
+Known limits: a real bookkeeping mistake looks like cooking, and a delivery or discard entered after that day's count is still counted for that day.
+
+## Constraint tests
+
+```
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql        # run from db/
+```
+
+`db/tests.sql` runs 54 checks. Invalid data must be refused (negative quantities, bad roles, duplicate names, rows linking two businesses, bad opening hours, a correction batch with an expiry date, and so on) and valid data must be accepted. Each refusal is checked for the right kind of error, so a test cannot pass for the wrong reason. The script stops with `TEST FAILED` if anything unexpected happens, and rolls everything back.
+
+## Demo data (synthetic)
+
+`data/generate.py` makes an Italian bistro in Bangkok (prices in baht, Thai public holidays), with 11 menu items, 15 ingredients and 56 days of sales ending yesterday. It also simulates deliveries, expiry dates, daily stock counts and discarded or lost stock, with planted problems: some dishes use more than their recipe says, and some ingredients are expired, expiring soon or low.
+
+It writes three files:
+- `db/seeds/001_demo.sql`: the seed;
+- `data/sample_sales.csv`: one day of sales to try the upload;
+- `data/answer_key.json`: the true recipes, used only to grade recipe learning.
+
+Loaded seed: 1 business, 2 users, 15 ingredients, 11 menu items, 28 recipe rows, 179 batches, 840 stock counts, 56 uploads, 612 sales.
+
+## Index check
+
+`sales (business_id, sold_on)` has an index for the "sales per day in the last week" query. `db/explain_demo.sql` loads 500,000 temporary rows and runs `EXPLAIN (ANALYZE, BUFFERS)` with and without the index, inside a transaction that is rolled back:
+
+| | With index | Without index |
+|---|---|---|
+| Plan | Index Scan | Parallel Seq Scan |
+| Execution time | 0.06 ms | 12.6 ms |
+| Pages read | 41 | 4,246 |
+
+That is about 220 times faster. Reproduce it with `psql "$DATABASE_URL" -f explain_demo.sql` from `db/`.
