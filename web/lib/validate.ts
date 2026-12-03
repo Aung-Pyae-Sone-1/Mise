@@ -19,12 +19,38 @@ export const name = z.string().trim().min(1, "is required").max(100, "is too lon
 // "2026-11-28", and a real date (30 February is refused).
 export const isoDate = z.iso.date();
 
+// Reads the body as text, but stops as soon as it is larger than maxBytes.
+// Without a limit, someone could send a huge body and fill the server's memory.
+async function readText(req: Request, maxBytes: number): Promise<string> {
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new HttpError(413, `The request is larger than ${Math.round(maxBytes / 1024)} KB`);
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 // Reads the JSON body and checks it. Anything wrong becomes a 400 with a list of
 // which field is wrong, so the screen can show it next to the right box.
-export async function readBody<T extends z.ZodType>(req: Request, schema: T): Promise<z.output<T>> {
+export async function readBody<T extends z.ZodType>(
+  req: Request,
+  schema: T,
+  maxBytes = 64 * 1024,
+): Promise<z.output<T>> {
+  const text = await readText(req, maxBytes);
   let data: unknown;
   try {
-    data = await req.json();
+    data = JSON.parse(text);
   } catch {
     throw new HttpError(400, "The body must be JSON");
   }

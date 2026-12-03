@@ -1,0 +1,173 @@
+import { HttpError } from "@/lib/auth/authorize";
+import { pool, withTransaction } from "@/lib/db";
+import { currentBusinessDay } from "@/lib/queries/business";
+import { checkSalesCsv, matchNames, type SaleRow } from "@/lib/sales-csv";
+
+// ---- preview: check everything, save nothing ---------------------------------
+
+export type Prepared = {
+  ok: boolean; // true when the file can be imported as it is
+  rows: SaleRow[];
+  itemIds: (number | null)[];
+  preview: {
+    rows: number;
+    skipped_zero: number;
+    period_start: string | null;
+    period_end: string | null;
+    total_quantity: number;
+    errors: { row: number; message: string }[];
+    unknown: { name: string; rows: number; suggestions: { id: number; name: string }[] }[];
+    overlaps: { id: number; filename: string; period_start: string; period_end: string }[];
+    items: { menu_item_id: number; name: string; quantity: number }[];
+  };
+};
+
+export async function prepareUpload(
+  businessId: number,
+  csv: string,
+  matches: Record<string, number> = {},
+  replacingId: number | null = null,
+): Promise<Prepared> {
+  const today = await currentBusinessDay(businessId);
+  const checked = checkSalesCsv(csv, today);
+
+  // only ACTIVE items of THIS business can be matched
+  const menu = (
+    await pool.query<{ id: number; name: string }>(
+      `SELECT id, name FROM menu_items WHERE business_id = $1 AND active ORDER BY name`,
+      [businessId],
+    )
+  ).rows;
+  const matched = matchNames(checked.rows, menu, matches);
+
+  const dates = checked.rows.map((r) => r.date).sort();
+  const start = dates[0] ?? null;
+  const end = dates[dates.length - 1] ?? null;
+
+  // No duplicate rule (plan section 2), but warn when another upload covers the same days.
+  const overlaps =
+    start === null
+      ? []
+      : (
+          await pool.query(
+            `SELECT id, filename, period_start, period_end FROM uploads
+              WHERE business_id = $1 AND status = 'imported'
+                AND period_start <= $3 AND period_end >= $2
+                AND id IS DISTINCT FROM $4
+              ORDER BY period_start`,
+            [businessId, start, end, replacingId],
+          )
+        ).rows;
+
+  const names = new Map(menu.map((m) => [m.id, m.name]));
+  const perItem = new Map<number, number>();
+  checked.rows.forEach((r, i) => {
+    const id = matched.itemIds[i];
+    if (id !== null) perItem.set(id, (perItem.get(id) ?? 0) + r.quantity);
+  });
+
+  return {
+    ok: checked.errors.length === 0 && matched.unknown.length === 0,
+    rows: checked.rows,
+    itemIds: matched.itemIds,
+    preview: {
+      rows: checked.rows.length,
+      skipped_zero: checked.skippedZero,
+      period_start: start,
+      period_end: end,
+      total_quantity: checked.rows.reduce((sum, r) => sum + r.quantity, 0),
+      errors: checked.errors.slice(0, 50), // enough to fix the file; a broken file can have thousands
+      unknown: matched.unknown,
+      overlaps,
+      items: [...perItem].map(([id, quantity]) => ({ menu_item_id: id, name: names.get(id) ?? "", quantity })),
+    },
+  };
+}
+
+// ---- import: all rows or none --------------------------------------------------
+
+export async function importSales(
+  businessId: number,
+  userId: number,
+  filename: string,
+  rows: SaleRow[],
+  itemIds: number[],
+  replaceId: number | null = null,
+) {
+  const dates = rows.map((r) => r.date).sort();
+  const [start, end] = [dates[0], dates[dates.length - 1]];
+
+  return withTransaction(async (db) => {
+    let uploadId: number;
+    if (replaceId !== null) {
+      // Replace: keep the upload's id, throw away its old sales and summary.
+      const found = await db.query(`SELECT id FROM uploads WHERE id = $1 AND business_id = $2 FOR UPDATE`, [replaceId, businessId]);
+      if (found.rowCount === 0) throw new HttpError(404, "Not found");
+      await db.query(`DELETE FROM sales WHERE upload_id = $1`, [replaceId]);
+      await db.query(`DELETE FROM sales_summaries WHERE upload_id = $1`, [replaceId]);
+      await db.query(
+        `UPDATE uploads SET filename = $2, period_start = $3, period_end = $4, uploaded_by = $5,
+                status = 'imported', created_at = now()
+          WHERE id = $1`,
+        [replaceId, filename, start, end, userId],
+      );
+      uploadId = replaceId;
+    } else {
+      const { rows: created } = await db.query<{ id: number }>(
+        `INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end, status)
+         VALUES ($1, $2, $3, $4, $5, 'imported') RETURNING id`,
+        [businessId, userId, filename, start, end],
+      );
+      uploadId = created[0].id;
+    }
+
+    // Every sale in ONE statement: unnest() turns the arrays into rows.
+    // The JOIN only finds active menu items of this business, and the price is
+    // the file's price, or else today's menu price (kept for ever in unit_price).
+    const inserted = await db.query(
+      `INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price)
+       SELECT $1, m.id, $2, r.sold_on, r.quantity, COALESCE(r.price, m.price)
+         FROM unnest($3::bigint[], $4::date[], $5::int[], $6::numeric[]) AS r(item_id, sold_on, quantity, price)
+         JOIN menu_items m ON m.id = r.item_id AND m.business_id = $1 AND m.active`,
+      [businessId, uploadId, itemIds, rows.map((r) => r.date), rows.map((r) => r.quantity), rows.map((r) => r.price)],
+    );
+    // If a menu item was switched off since the preview, some rows found no item.
+    // Throwing here rolls back the whole upload: all rows or none.
+    if (inserted.rowCount !== rows.length) {
+      throw new HttpError(409, "The menu changed since the preview. Preview the file again.");
+    }
+    return getUpload(businessId, uploadId, db);
+  });
+}
+
+// ---- list, read, delete ----------------------------------------------------------
+
+type Queryable = { query: typeof pool.query };
+
+const UPLOAD_SELECT = `
+  SELECT u.id, u.filename, u.period_start, u.period_end, u.status, u.created_at, p.name AS uploaded_by,
+         count(s.id) AS sale_rows,
+         COALESCE(sum(s.quantity), 0) AS items_sold,
+         COALESCE(sum(s.quantity * s.unit_price), 0) AS revenue
+    FROM uploads u
+    JOIN users p ON p.id = u.uploaded_by
+    LEFT JOIN sales s ON s.upload_id = u.id`;
+
+export async function getUpload(businessId: number, id: number, db: Queryable = pool) {
+  const { rows } = await db.query(`${UPLOAD_SELECT} WHERE u.id = $1 AND u.business_id = $2 GROUP BY u.id, p.name`, [id, businessId]);
+  return rows[0] ?? null;
+}
+
+export async function listUploads(businessId: number) {
+  const { rows } = await pool.query(
+    `${UPLOAD_SELECT} WHERE u.business_id = $1 GROUP BY u.id, p.name ORDER BY u.period_end DESC, u.id DESC LIMIT 60`,
+    [businessId],
+  );
+  return rows;
+}
+
+// Deleting an upload removes its sales and summary too (ON DELETE CASCADE).
+export async function deleteUpload(businessId: number, id: number): Promise<boolean> {
+  const { rowCount } = await pool.query(`DELETE FROM uploads WHERE id = $1 AND business_id = $2`, [id, businessId]);
+  return rowCount === 1;
+}

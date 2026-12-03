@@ -90,3 +90,15 @@ export const discardOrLoss = z
     note: z.string().trim().max(200).optional(),
   })
   .strict();
+
+// A sales upload: the CSV file's text, sent by the browser as JSON.
+// matches: for item names the menu does not know, the chosen menu item id.
+export const UPLOAD_MAX_BYTES = 2 * 1024 * 1024;
+
+export const salesUpload = z
+  .object({
+    filename: z.string().trim().min(1, "is required").max(200, "is too long"),
+    csv: z.string().min(1, "is empty"),
+    matches: z.record(z.string(), z.number().int().positive()).optional(),
+  })
+  .strict();
