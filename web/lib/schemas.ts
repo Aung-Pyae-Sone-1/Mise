@@ -76,3 +76,17 @@ export const hoursUpdate = z
     (h) => ((minutesOf(h.closes_at) - minutesOf(h.opens_at) + 1440) % 1440) + h.closing_window_minutes < 1440,
     { path: ["closing_window_minutes"], message: "the closing window must end before the next opening" },
   );
+
+export const stockCount = z
+  .object({
+    counted_qty: decimal(12, 3), // 0 is allowed: the shelf can be empty
+  })
+  .strict();
+
+export const discardOrLoss = z
+  .object({
+    reason: z.enum(["discard", "loss"]), // a 'correction' only ever comes from a stock count
+    qty: positive(12, 3),
+    note: z.string().trim().max(200).optional(),
+  })
+  .strict();

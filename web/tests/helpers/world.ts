@@ -41,10 +41,21 @@ export async function createWorld(label: string): Promise<World> {
 
   return {
     ownerA, staffA, ownerB, ingredientB, menuItemB,
-    cleanup: async () => {
-      // recipes first: they block deleting an ingredient (RESTRICT).
-      await pool.query("DELETE FROM recipes WHERE business_id = ANY($1)", [[a, b]]);
-      await pool.query("DELETE FROM businesses WHERE id = ANY($1)", [[a, b]]); // the rest cascades
-    },
+    cleanup: () => removeBusinesses([a, b]),
   };
+}
+
+// Deletes test businesses, children before parents. Letting ON DELETE CASCADE do
+// it all in one statement fails: rows such as stock_counts.counted_by point at
+// users, and Postgres may check that link before it has removed those rows.
+// (The app itself never deletes users or businesses; only tests do.)
+export async function removeBusinesses(ids: number[]) {
+  const ingredients = "SELECT id FROM ingredients WHERE business_id = ANY($1)";
+  await pool.query("DELETE FROM recipes WHERE business_id = ANY($1)", [ids]);
+  await pool.query(`DELETE FROM stock_counts WHERE ingredient_id IN (${ingredients})`, [ids]);
+  await pool.query(`DELETE FROM stock_adjustments WHERE ingredient_id IN (${ingredients})`, [ids]);
+  await pool.query("DELETE FROM audit_log WHERE business_id = ANY($1)", [ids]);
+  await pool.query("DELETE FROM uploads WHERE business_id = ANY($1)", [ids]); // and their sales
+  await pool.query("DELETE FROM ingredients WHERE business_id = ANY($1)", [ids]); // and their batches
+  await pool.query("DELETE FROM businesses WHERE id = ANY($1)", [ids]); // users, menu items
 }
