@@ -2,7 +2,7 @@
 
 Restaurant inventory web app that learns how much of each ingredient every menu item really uses, then shows cost, waste and expiry alerts.
 
-Status: in development. Phase 1 (database) is built; next is recipe learning.
+Status: in development. Phase 1 (database) and Phase 2 (recipe learning, forecast and the ML service) are built; next is the backend.
 
 ## Database
 
@@ -68,3 +68,54 @@ The generator writes three files: `db/seeds/001_demo.sql`, `data/sample_sales.cs
 | Pages read | 41 | 4,246 |
 
 That is about 220 times faster. Reproduce it with `psql "$DATABASE_URL" -f explain_demo.sql` from `/db`.
+
+## ML service (recipe learning and forecast)
+
+Python in `/ml`: a notebook that builds and grades the method, and a small FastAPI service that wraps it. The service never touches the database. The web app will send it rows as JSON and get results back.
+
+### How recipes are learned
+
+For each ingredient and each day, the real use is worked out from the stock records: yesterday's count + deliveries + adjustments (negative when stock is thrown away or lost) − today's count. Then, for each ingredient on its own, non-negative least squares (`scipy.optimize.nnls`) finds the quantity per serving of each menu item that best explains the daily use from daily sales, and never returns a negative quantity. The first day has no yesterday, so 55 of the 56 days are used.
+
+Known limits: dishes that always sell together cannot be told apart, and too few days of data gives noisy numbers.
+
+### Results on the demo data
+
+The demo data has known true recipes (`data/answer_key.json`), so the result can be graded.
+
+| Check | Result |
+|---|---|
+| Real use ÷ recipe use before learning (ribeye beef, minced beef, pancetta) | 1.07 / 1.15 / 1.20; every other ingredient within 0.5% of 1.00 |
+| Hidden over-portions found (true → learned) | Ribeye 300 g beef +12% → +13.2%; Bolognese minced beef +15% → +11.9%; Carbonara pancetta +20% → +19.7% |
+| Error over the 28 real recipe rows | mean 3.3%, worst 9.4% |
+| False rows (true quantity is 0, learned above 0.5) | 13 |
+| Forecast error per item per day, last 14 days | 20.7%, against 29.5% for a plain average; the best possible with this noise is about 19.9% |
+
+Two weaknesses to know about. The 200 g ribeye is learned about 4% too low, because its sales rise and fall with the 300 g steak, which makes the two hard to separate. The service also returns every non-zero value (66 rows for 28 real recipes), so a noise cutoff is needed before the app saves learned quantities.
+
+### Forecast
+
+Tomorrow's sales of an item = the average of the same weekday (holidays left out) × a holiday factor estimated from the history (1.32 on the demo data; the generator used 1.30). Thai public holidays come from the `holidays` package. Ingredient needs are the item forecast × the recipes.
+
+### Run it locally
+
+You need Python 3 and the database from the section above (the notebook reads it; the API and tests do not).
+
+```
+cd ml
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+pytest                                   # 22 tests
+uvicorn app.main:app --reload            # API on http://127.0.0.1:8000, interactive docs at /docs
+jupyter lab                              # open 01_recipe_learning.ipynb (needs DATABASE_URL in the root .env)
+```
+
+### Endpoints
+
+| Endpoint | Input | Output |
+|---|---|---|
+| `GET /health` | none | `{"status": "ok"}` |
+| `POST /learn-recipes` | daily actual usage per ingredient, daily sales per item | `recipes`: learned quantity per serving for each ingredient and item; `fits`: days used and typical daily miss per ingredient |
+| `POST /forecast` | sales history, recipes, `horizon_days` (1 to 60, default 7) | the `holiday_factor` used, and for each future day: whether it is a holiday, forecast sales per item and forecast need per ingredient |
+
+The service refuses bad data with a 422 and a plain message: fewer than 28 days of usage to learn or fewer than 14 days of sales to forecast, missing days, duplicate rows, negative or non-numeric values. I also posted the notebook's data to the running API and compared the answers with the notebook's own; they agree to within 0.001.
