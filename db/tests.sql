@@ -96,11 +96,16 @@ CALL pg_temp.expect_error($l$adjustment without a date$l$, '23502', $q$INSERT IN
 CALL pg_temp.expect_error($l$delete a user who has uploads$l$, '23503,23001', $q$DELETE FROM users WHERE id = (SELECT usr FROM ids)$q$);
 CALL pg_temp.expect_error($l$delete an ingredient used in a recipe$l$, '23503,23001', $q$DELETE FROM ingredients WHERE id = (SELECT i1 FROM ids)$q$);
 CALL pg_temp.expect_error($l$delete a menu item that has sales$l$, '23503,23001', $q$DELETE FROM menu_items WHERE id = (SELECT m1 FROM ids)$q$);
+CALL pg_temp.expect_error($l$login failure count 0$l$, '23514', $q$INSERT INTO login_failures (login, failures, last_failed_at) VALUES ('ann', 0, now())$q$);
+CALL pg_temp.expect_error($l$login failure with capital letters$l$, '23514', $q$INSERT INTO login_failures (login, failures, last_failed_at) VALUES ('Ann', 1, now())$q$);
+CALL pg_temp.expect_error($l$login failure without a time$l$, '23502', $q$INSERT INTO login_failures (login, failures) VALUES ('ann', 1)$q$);
 
 CALL pg_temp.expect_ok($l$a discard that removes stock is accepted$l$, $q$INSERT INTO stock_adjustments (ingredient_id, qty_change, reason, adjusted_on) VALUES ((SELECT i1 FROM ids), -10, 'discard', '2026-11-01')$q$);
 CALL pg_temp.expect_ok($l$a correction that adds stock is accepted$l$, $q$INSERT INTO stock_adjustments (ingredient_id, qty_change, reason, adjusted_on) VALUES ((SELECT i1 FROM ids), 25, 'correction', '2026-11-01')$q$);
 CALL pg_temp.expect_ok($l$a sale in its own business is accepted$l$, $q$INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price) VALUES ((SELECT b2 FROM ids), (SELECT m2 FROM ids), (SELECT up2 FROM ids), '2026-11-01', 2, 150)$q$);
 CALL pg_temp.expect_ok($l$the same name in another business is accepted$l$, $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b2 FROM ids), 'Chicken', 'g')$q$);
+CALL pg_temp.expect_ok($l$a failed login is recorded$l$, $q$INSERT INTO login_failures (login, failures, last_failed_at) VALUES ('ann', 1, now())$q$);
+CALL pg_temp.expect_error($l$two failure rows for the same login$l$, '23505', $q$INSERT INTO login_failures (login, failures, last_failed_at) VALUES ('ann', 2, now())$q$);
 
 SELECT count(*) || ' tests passed' AS result FROM results;
 SELECT label FROM results ORDER BY n;

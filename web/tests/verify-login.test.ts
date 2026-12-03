@@ -15,7 +15,11 @@ beforeAll(async () => {
   );
 });
 
+// The wrong-password tests below are counted by the login limit; forget those counts.
+const LOGINS_USED = ["demo_owner", "nobody_here", TEMP];
+
 afterAll(async () => {
+  await pool.query("DELETE FROM login_failures WHERE login = ANY($1)", [LOGINS_USED]);
   await pool.query("DELETE FROM users WHERE username = $1", [TEMP]);
   await pool.end();
 });
