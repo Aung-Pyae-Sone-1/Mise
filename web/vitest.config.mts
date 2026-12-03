@@ -5,4 +5,5 @@ process.loadEnvFile(".env.local");
 
 export default defineConfig({
   test: { environment: "node" },
+  resolve: { tsconfigPaths: true }, // understand "@/lib/..." imports, like Next.js does
 });
