@@ -17,7 +17,6 @@ let biz: number;
 let day: string; // yesterday's business day: sales are always in the past
 let carbonara: number;
 let wine: number;
-let oldDish: number;
 const as = (user: TestUser | null) => {
   session.current = user ? { user: { id: String(user.id) } } : null;
 };
@@ -32,7 +31,7 @@ beforeAll(async () => {
       [biz, name, price, active])).rows[0].id as number;
   carbonara = await item("Spaghetti Carbonara", 420);
   wine = await item("House Red, glass", 280);
-  oldDish = await item("Old Dish", 100, false);
+  await item("Old Dish", 100, false); // switched off: must count as unknown
 });
 beforeEach(() => as(w.staffA));
 afterAll(async () => {
