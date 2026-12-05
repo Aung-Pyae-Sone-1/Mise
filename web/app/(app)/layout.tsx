@@ -1,5 +1,6 @@
 import { TopBar } from "@/components/top-bar";
 import { requirePageUser } from "@/lib/auth/page-guard";
+import { getUnitChoice } from "@/lib/unit-choice";
 
 // Every page inside (app)/ needs a login. This layout checks it once per page load
 // and draws the top bar. Each page ALSO calls requirePageUser() itself, because a
@@ -13,9 +14,10 @@ export const instant = false;
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requirePageUser();
+  const units = await getUnitChoice();
   return (
     <>
-      <TopBar user={user} />
+      <TopBar user={user} units={units} />
       <div className="flex flex-1 flex-col">{children}</div>
     </>
   );
