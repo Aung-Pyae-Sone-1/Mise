@@ -49,24 +49,25 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  /* Mise colours (light mode). Components use these roles, never raw colours. */
+  --background: oklch(0.972 0.003 128.5); /* #F5F6F4 page */
+  --foreground: oklch(0.234 0.014 163.5); /* #18201C text */
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.234 0.014 163.5);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.234 0.014 163.5);
+  --primary: oklch(0.476 0.077 161.9); /* #2E6A4F basil green: main buttons */
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --secondary: oklch(0.953 0.005 134.9); /* #EEF0ED */
+  --secondary-foreground: oklch(0.234 0.014 163.5);
+  --muted: oklch(0.953 0.005 134.9);
+  --muted-foreground: oklch(0.478 0.016 159.5); /* #56605A quieter text */
+  --accent: oklch(0.953 0.005 134.9);
+  --accent-foreground: oklch(0.234 0.014 163.5);
+  --destructive: oklch(0.478 0.170 29.1); /* #A8231A errors */
+  --border: oklch(0.905 0.008 139.4); /* #DDE1DC */
+  --input: oklch(0.835 0.010 155.1); /* #C4CBC6 input borders */
+  --ring: oklch(0.476 0.077 161.9);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);

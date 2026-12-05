@@ -13,6 +13,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
 
+  // Our own login page, instead of the plain one Auth.js would show.
+  pages: { signIn: "/login" },
+
   // The session is a signed, encrypted cookie (a JWT). It lasts one work day.
   session: { strategy: "jwt", maxAge: 12 * 60 * 60 },
 
