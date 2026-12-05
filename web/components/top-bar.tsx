@@ -13,6 +13,9 @@ export function TopBar({ user }: { user: ActiveUser }) {
         <Link href="/" className="mr-3 py-2 text-xl font-bold tracking-wide text-background">
           Mise
         </Link>
+        <Link href="/about" className="inline-flex min-h-11 items-center rounded-md px-3 text-[15px] text-background/75 hover:text-background">
+          About
+        </Link>
         <div className="flex-1" />
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm">{user.name}</span>

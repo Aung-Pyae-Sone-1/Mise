@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -14,7 +13,6 @@ import { Label } from "@/components/ui/label";
 const WRONG = "Wrong username or password";
 
 export function LoginForm() {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -32,9 +30,11 @@ export function LoginForm() {
         redirect: false,
       });
       if (result?.ok && !result.error) {
-        // replace, not push: Back should not return to the login form.
-        // The home page is read fresh from the server, now with the login cookie.
-        router.replace("/");
+        // A FULL page load on purpose. The browser-side router remembers pages it
+        // saw while logged out (for example "/ sends you to /login"); a normal
+        // client navigation could reuse that and send you back here. A full load
+        // forgets all of it. replace, not assign: Back skips the login form.
+        window.location.replace("/");
         return;
       }
       setError(WRONG);

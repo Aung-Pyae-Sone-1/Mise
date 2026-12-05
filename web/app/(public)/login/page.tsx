@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LoginForm } from "./_components/login-form";
 
 export const metadata: Metadata = { title: "Log in" };
@@ -10,6 +11,9 @@ export default function LoginPage() {
     <div className="flex flex-1 flex-col">
       <header className="mx-auto flex w-full max-w-5xl items-center px-6 py-5">
         <span className="text-xl font-bold tracking-wide">Mise</span>
+        <Link href="/about" className="ml-auto inline-flex min-h-11 items-center text-[15px] text-primary hover:underline">
+          What is Mise?
+        </Link>
       </header>
       <main className="flex flex-1 justify-center px-6 pt-12 pb-16">
         <LoginForm />
