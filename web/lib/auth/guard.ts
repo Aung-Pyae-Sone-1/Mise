@@ -6,12 +6,18 @@ import { findActiveUserById, type ActiveUser } from "@/lib/queries/users";
 
 export { HttpError };
 
-// Every API route starts with this. Without an action: any logged-in, active user.
-export async function requireUser(action?: Action): Promise<ActiveUser> {
+// Who is calling? The cookie only proves WHO; whether the user is still active,
+// their role and their business come from the database, on every request.
+// Used by API routes (requireUser below) and by pages (lib/auth/page-guard.ts).
+export async function currentUser(): Promise<ActiveUser | null> {
   const session = await auth();
   const id = Number(session?.user?.id);
-  const user = Number.isSafeInteger(id) && id > 0 ? await findActiveUserById(id) : null;
-  return authorize(user, action);
+  return Number.isSafeInteger(id) && id > 0 ? await findActiveUserById(id) : null;
+}
+
+// Every API route starts with this. Without an action: any logged-in, active user.
+export async function requireUser(action?: Action): Promise<ActiveUser> {
+  return authorize(await currentUser(), action);
 }
 
 // Database rules that the user can break with normal input become clear answers.

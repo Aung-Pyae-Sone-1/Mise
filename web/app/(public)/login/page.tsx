@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { LoginForm } from "./_components/login-form";
 
-export const metadata: Metadata = { title: "Log in to Mise" };
+export const metadata: Metadata = { title: "Log in" };
 
 // The page itself is static: it reads no cookie and no data, so it loads at once.
 // Only the form inside runs in the browser.
