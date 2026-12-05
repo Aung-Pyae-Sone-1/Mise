@@ -70,3 +70,34 @@ export async function deleteBatch(businessId: number, batchId: number, today: st
   );
   return deleted.rowCount === 1 ? ("deleted" as const) : ("locked" as const);
 }
+
+export type ExpiringBatch = {
+  batch_id: number;
+  ingredient_id: number;
+  name: string;
+  unit: "g" | "ml" | "pcs";
+  qty_remaining: string;
+  expires_at: string;
+  days_left: number; // 0 = expires today (still usable today), 7 = in a week
+};
+
+// The 7-day expiry list: batches with stock left that expire from today up to 7
+// days ahead, first to expire first. Expired batches are not listed: they no
+// longer count as stock (and are written off at the next count). Batches of
+// switched-off ingredients are left out too.
+// date - date in Postgres is a whole number of days, so days_left needs no maths here.
+export async function listExpiringBatches(businessId: number, today: string): Promise<ExpiringBatch[]> {
+  const { rows } = await pool.query<ExpiringBatch>(
+    `SELECT b.id AS batch_id, i.id AS ingredient_id, i.name, i.unit,
+            b.qty_remaining, b.expires_at, b.expires_at - $2::date AS days_left
+       FROM ingredient_batches b
+       JOIN ingredients i ON i.id = b.ingredient_id
+      WHERE i.business_id = $1
+        AND i.active
+        AND b.qty_remaining > 0
+        AND b.expires_at BETWEEN $2::date AND $2::date + 7
+      ORDER BY b.expires_at, i.name, b.id`,
+    [businessId, today],
+  );
+  return rows;
+}
