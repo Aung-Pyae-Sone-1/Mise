@@ -18,3 +18,22 @@ export function formatBusinessDay(day: string): string {
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
   return `${get("weekday")} ${get("day")} ${get("month")} ${get("year")}`;
 }
+
+// 0 -> "expires today", 1 -> "expires tomorrow", 4 -> "expires in 4 days".
+export function formatExpiresIn(daysLeft: number): string {
+  if (daysLeft === 0) return "expires today";
+  if (daysLeft === 1) return "expires tomorrow";
+  return `expires in ${daysLeft} days`;
+}
+
+const clock = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Bangkok", // the app's times are Bangkok time (plan, section 2)
+});
+
+// A moment -> "23:00" on a Bangkok clock, whatever the server's own time zone.
+export function formatClockTime(moment: Date): string {
+  return clock.format(moment);
+}
