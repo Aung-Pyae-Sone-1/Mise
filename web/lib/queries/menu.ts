@@ -107,3 +107,42 @@ export async function removeRecipeQty(businessId: number, menuItemId: number, in
   );
   return rows[0].n > 0;
 }
+
+// A dish "uses more than its recipe" when the learned amount of an ingredient is
+// MORE than this many percent above the typed-in recipe amount (plan, section 2).
+// Recipe learning is off by 3.3% on average and 9.4% at worst on the demo data,
+// so a smaller limit would mark dishes that are fine.
+export const OVER_RECIPE_LIMIT_PERCENT = 10;
+
+export type OverRecipeLine = {
+  menu_item_id: number;
+  dish: string;
+  ingredient_id: number;
+  ingredient: string;
+  unit: "g" | "ml" | "pcs";
+  manual_qty: string;
+  learned_qty: string;
+  over_percent: string; // "18.0" means 18.0% more than the recipe
+};
+
+// Every recipe line, across all dishes, where the kitchen really uses more than
+// the recipe says: ONE query for the whole menu, not one per dish.
+// Only lines with both amounts can be compared. The maths stays in NUMERIC, so
+// exactly 10% is not marked, and 10.001% is.
+export async function listOverRecipe(businessId: number): Promise<OverRecipeLine[]> {
+  const { rows } = await pool.query<OverRecipeLine>(
+    `SELECT m.id AS menu_item_id, m.name AS dish, i.id AS ingredient_id, i.name AS ingredient, i.unit,
+            r.manual_qty, r.learned_qty,
+            round((r.learned_qty / r.manual_qty - 1) * 100, 1) AS over_percent
+       FROM recipes r
+       JOIN menu_items m ON m.id = r.menu_item_id AND m.business_id = r.business_id
+       JOIN ingredients i ON i.id = r.ingredient_id AND i.business_id = r.business_id
+      WHERE r.business_id = $1
+        AND m.active AND i.active
+        AND r.manual_qty IS NOT NULL AND r.learned_qty IS NOT NULL
+        AND r.learned_qty > r.manual_qty * (1 + $2::numeric / 100)
+      ORDER BY r.learned_qty / r.manual_qty DESC, m.name, i.name`,
+    [businessId, OVER_RECIPE_LIMIT_PERCENT],
+  );
+  return rows;
+}
