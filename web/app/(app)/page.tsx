@@ -53,13 +53,20 @@ export default async function HomePage() {
           {closing.done ? (
             <p className="font-medium text-primary">Sales uploaded and all stock counted. Done for today.</p>
           ) : (
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Status label="Sales upload" done={closing.sales_uploaded}>
                 {closing.sales_uploaded ? "Uploaded" : "Not uploaded yet"}
               </Status>
               <Status label="Stock count" done={closing.ingredients_counted >= closing.ingredients_total}>
                 {closing.ingredients_counted} of {closing.ingredients_total} counted
               </Status>
+              {/* Straight to the job that is still open. */}
+              <Link
+                href={closing.sales_uploaded ? "/closing/count" : "/closing"}
+                className="inline-flex h-11 items-center rounded-lg bg-primary px-4 font-medium text-primary-foreground hover:bg-primary/90"
+              >
+                Continue
+              </Link>
             </div>
           )}
         </Card>
@@ -111,7 +118,7 @@ export default async function HomePage() {
         )}
       </section>
 
-      {/* Big buttons to each part. Daily closing and Settings join as they are built. */}
+      {/* Big buttons to each part. Settings joins when it is built. */}
       <nav aria-label="Parts of Mise" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Link href="/menu" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
           <span className="text-lg font-semibold">Menu</span>
@@ -120,6 +127,10 @@ export default async function HomePage() {
         <Link href="/inventory" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
           <span className="text-lg font-semibold">Inventory</span>
           <span className="text-muted-foreground">Stock, deliveries, discards and expiry</span>
+        </Link>
+        <Link href="/closing" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
+          <span className="text-lg font-semibold">Daily closing</span>
+          <span className="text-muted-foreground">Upload the day&apos;s sales and count the stock</span>
         </Link>
       </nav>
     </main>

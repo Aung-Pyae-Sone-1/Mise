@@ -48,6 +48,23 @@ export function formatShortDate(day: string): string {
   return `${get("day")} ${get("month")}`;
 }
 
+const dayAndClock = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Bangkok",
+});
+
+// A moment -> "4 Dec, 22:14" on a Bangkok calendar and clock. For things that
+// happened on an earlier day, where the time alone would not say which day.
+export function formatDayAndTime(moment: Date): string {
+  const parts = dayAndClock.formatToParts(moment);
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")} ${get("month")}, ${get("hour")}:${get("minute")}`;
+}
+
 // The demo stores ingredient names in lower case ("pancetta"); a line starts with a capital.
 export function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
