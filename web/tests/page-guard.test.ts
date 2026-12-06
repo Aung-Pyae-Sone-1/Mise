@@ -6,6 +6,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({ current: null as null | { user: { id: string } } }));
 vi.mock("@/auth", () => ({ auth: async () => session.current }));
+// The browser's cookie names, for the "had a login cookie?" question.
+const jar = vi.hoisted(() => ({ names: [] as string[] }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: () => jar.names.map((name) => ({ name, value: "x" })) }) }));
 // connection() only works inside a real Next.js request; a test has none.
 vi.mock("next/server", async (original) => ({ ...(await original()), connection: async () => {} }));
 
@@ -16,6 +19,7 @@ import { createWorld, type TestUser, type World } from "./helpers/world";
 let w: World;
 const as = (user: TestUser | null) => {
   session.current = user ? { user: { id: String(user.id) } } : null;
+  jar.names = user ? ["authjs.session-token"] : []; // a logged-in browser has the cookie
 };
 
 // Where did the page send us? null = it let us in.
@@ -44,9 +48,24 @@ describe("requirePageUser", () => {
     expect(await redirectOf(() => requirePageUser())).toBe("/login");
   });
 
-  it("sends a cookie with a broken user id to /login", async () => {
-    session.current = { user: { id: "not-a-number" } };
+  it("says 'logged out' when a login cookie is there but no longer works", async () => {
+    session.current = null; // Auth.js could not read it (for example an old or edited cookie)
+    for (const name of ["authjs.session-token", "__Secure-authjs.session-token", "__Secure-authjs.session-token.0"]) {
+      jar.names = [name];
+      expect(await redirectOf(() => requirePageUser())).toBe("/logged-out");
+    }
+  });
+
+  it("ignores other cookies when deciding", async () => {
+    session.current = null;
+    jar.names = ["mise_units", "authjs.csrf-token", "authjs.callback-url"];
     expect(await redirectOf(() => requirePageUser())).toBe("/login");
+  });
+
+  it("sends a cookie with a broken user id to 'logged out'", async () => {
+    session.current = { user: { id: "not-a-number" } };
+    jar.names = ["authjs.session-token"];
+    expect(await redirectOf(() => requirePageUser())).toBe("/logged-out");
   });
 
   it("lets an active owner and staff in, with their role from the database", async () => {
@@ -63,10 +82,10 @@ describe("requirePageUser", () => {
     expect(await redirectOf(() => requirePageUser("editSettings"))).toBeNull();
   });
 
-  it("sends a disabled user to /login at once, even with a valid cookie", async () => {
+  it("sends a disabled user to 'logged out' at once, even with a valid cookie", async () => {
     as(w.staffA);
     await pool.query("UPDATE users SET active = false WHERE id = $1", [w.staffA.id]);
-    expect(await redirectOf(() => requirePageUser())).toBe("/login");
+    expect(await redirectOf(() => requirePageUser())).toBe("/logged-out");
     await pool.query("UPDATE users SET active = true WHERE id = $1", [w.staffA.id]);
   });
 });

@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { signOut } from "next-auth/react";
 
-// Auth.js's own sign-out route deletes the login cookie; then the browser goes to
-// /login with a full page load, so nothing from the old session stays on screen.
+// Auth.js's own sign-out route deletes the login cookie; then the browser loads
+// "You have been logged out" fresh, so nothing from the old session stays on screen.
 export function LogOutButton() {
   const [pending, setPending] = useState(false);
   return (
@@ -13,7 +13,7 @@ export function LogOutButton() {
       disabled={pending}
       onClick={() => {
         setPending(true);
-        void signOut({ redirectTo: "/login" });
+        void signOut({ redirectTo: "/logged-out" });
       }}
       className="inline-flex min-h-11 items-center rounded-md px-2 text-sm text-background/75 hover:text-background focus-visible:ring-2 focus-visible:ring-background/60 focus-visible:outline-none disabled:opacity-60"
     >
