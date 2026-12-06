@@ -5,8 +5,11 @@ import { usePathname } from "next/navigation";
 
 // The page links in the top bar. It runs in the browser only to know which page
 // is open, so that link can be highlighted (and marked for screen readers).
-// Menu, Closing and Settings are added as those pages are built.
-const LINKS = [{ href: "/inventory", label: "Inventory" }];
+// Closing and Settings are added as those pages are built.
+const LINKS = [
+  { href: "/menu", label: "Menu" },
+  { href: "/inventory", label: "Inventory" },
+];
 
 export function NavLinks() {
   const pathname = usePathname();

@@ -52,3 +52,14 @@ export function formatShortDate(day: string): string {
 export function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+// Money, exact: "1090.00" -> "฿1,090", "189.50" -> "฿189.50". Works on the text
+// itself (never a JavaScript decimal), and keeps satang only when there are some.
+export function formatBaht(amount: string): string {
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(amount.trim());
+  if (!match) throw new Error(`Not an amount of money: ${amount}`);
+  const [, sign, whole, decimals = ""] = match;
+  const satang = decimals.padEnd(2, "0").slice(0, 2);
+  const withCommas = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${sign}฿${withCommas}${satang === "00" ? "" : `.${satang}`}`;
+}

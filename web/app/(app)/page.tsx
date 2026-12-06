@@ -73,7 +73,7 @@ export default async function HomePage() {
         {nothingToDo && <p className="text-muted-foreground">Nothing needs attention right now.</p>}
 
         {urgent.length > 0 && (
-          <AttentionCard tone="urgent" label="Expires in 0 to 2 days" title={plural(urgent.length, "batch", "batches") + " to use first"} href="/inventory?filter=expiring">
+          <AttentionCard tone="urgent" label="Expires in 0 to 2 days" title={plural(urgent.length, "batch", "batches") + " to use first"} href="/inventory?filter=expiring" linkText="View in inventory">
             {urgent.map((b) => (
               <li key={b.batch_id}>
                 {capitalise(b.name)}, {formatQuantity(b.qty_remaining, b.unit, units)}, {formatExpiresIn(b.days_left)}
@@ -83,7 +83,7 @@ export default async function HomePage() {
         )}
 
         {low.length > 0 && (
-          <AttentionCard tone="warning" label="Below minimum" title={plural(low.length, "ingredient", "ingredients") + " running low"} href="/inventory?filter=low">
+          <AttentionCard tone="warning" label="Below minimum" title={plural(low.length, "ingredient", "ingredients") + " running low"} href="/inventory?filter=low" linkText="View in inventory">
             {low.map((i) => (
               <li key={i.id}>
                 {capitalise(i.name)}: {formatQuantity(i.stock, i.unit, units)} left, minimum{" "}
@@ -98,6 +98,8 @@ export default async function HomePage() {
             tone="warning"
             label={`More than ${OVER_RECIPE_LIMIT_PERCENT}% over the recipe`}
             title={plural(new Set(overRecipe.map((l) => l.menu_item_id)).size, "dish uses", "dishes use") + " more than the recipe"}
+            href="/menu"
+            linkText="View menu"
           >
             {overRecipe.map((l) => (
               <li key={`${l.menu_item_id}-${l.ingredient_id}`}>
@@ -109,8 +111,12 @@ export default async function HomePage() {
         )}
       </section>
 
-      {/* Big buttons to each part. Menu, Daily closing and Settings join as they are built. */}
+      {/* Big buttons to each part. Daily closing and Settings join as they are built. */}
       <nav aria-label="Parts of Mise" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Link href="/menu" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
+          <span className="text-lg font-semibold">Menu</span>
+          <span className="text-muted-foreground">Dishes, recipes and what each one really uses</span>
+        </Link>
         <Link href="/inventory" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
           <span className="text-lg font-semibold">Inventory</span>
           <span className="text-muted-foreground">Stock, deliveries, discards and expiry</span>
@@ -131,7 +137,9 @@ function Status({ label, done, children }: { label: string; done: boolean; child
 
 // One "needs attention" card. Colour is never the only signal: each card also
 // has a written label, for people who cannot tell red from orange.
-function AttentionCard({ tone, label, title, href, children }: { tone: "urgent" | "warning"; label: string; title: string; href?: string; children: ReactNode }) {
+type AttentionProps = { tone: "urgent" | "warning"; label: string; title: string; href?: string; linkText?: string; children: ReactNode };
+
+function AttentionCard({ tone, label, title, href, linkText, children }: AttentionProps) {
   const badge = tone === "urgent" ? "bg-destructive/10 text-destructive" : "bg-amber-100 text-amber-900";
   return (
     <Card className="flex flex-row flex-wrap items-start gap-x-5 gap-y-2 px-6 py-5">
@@ -142,7 +150,7 @@ function AttentionCard({ tone, label, title, href, children }: { tone: "urgent" 
       </div>
       {href && (
         <Link href={href} className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">
-          View in inventory
+          {linkText}
         </Link>
       )}
     </Card>

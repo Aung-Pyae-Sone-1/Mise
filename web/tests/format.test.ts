@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBusinessDay, formatClockTime, formatExpiresIn, formatShortDate } from "../lib/format";
+import { formatBaht, formatBusinessDay, formatClockTime, formatExpiresIn, formatShortDate } from "../lib/format";
 
 describe("formatBusinessDay", () => {
   it("writes the day out in full", () => {
@@ -33,5 +33,19 @@ describe("formatShortDate", () => {
     expect(formatShortDate("2026-12-04")).toBe("4 Dec");
     expect(formatShortDate("2026-01-01")).toBe("1 Jan");
     expect(formatShortDate("2026-12-31")).toBe("31 Dec");
+  });
+});
+
+describe("formatBaht", () => {
+  it("writes baht with commas, and satang only when there are some", () => {
+    expect(formatBaht("1090.00")).toBe("฿1,090");
+    expect(formatBaht("189.50")).toBe("฿189.50");
+    expect(formatBaht("1234567.05")).toBe("฿1,234,567.05");
+    expect(formatBaht("80")).toBe("฿80");
+    expect(formatBaht("0.00")).toBe("฿0");
+  });
+
+  it("refuses text that is not money", () => {
+    expect(() => formatBaht("12 baht")).toThrow();
   });
 });

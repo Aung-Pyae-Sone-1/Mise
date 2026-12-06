@@ -49,23 +49,35 @@ export async function updateMenuItem(
   });
 }
 
+// A dish "uses more than its recipe" when the learned amount of an ingredient is
+// MORE than this many percent above the typed-in recipe amount (plan, section 2).
+// Recipe learning is off by 3.3% on average and 9.4% at worst on the demo data,
+// so a smaller limit would mark dishes that are fine.
+export const OVER_RECIPE_LIMIT_PERCENT = 10;
+
 export type RecipeLine = {
   ingredient_id: number;
   ingredient: string;
-  unit: string;
+  unit: "g" | "ml" | "pcs";
   manual_qty: string | null;
   learned_qty: string | null;
+  diff_percent: string | null; // learned vs recipe, "18.0" = 18.0% more; null if either is missing
+  over_recipe: boolean; // the same rule as listOverRecipe(): more than the limit above the recipe
 };
 
 // null means: no such menu item in this business.
 export async function getRecipe(businessId: number, menuItemId: number): Promise<RecipeLine[] | null> {
   if (!(await getMenuItem(businessId, menuItemId))) return null;
+  // The difference is worked out here, in exact NUMERIC, so the dish page and the
+  // home page (listOverRecipe) always agree to the last decimal.
   const { rows } = await pool.query<RecipeLine>(
-    `SELECT r.ingredient_id, i.name AS ingredient, i.unit, r.manual_qty, r.learned_qty
+    `SELECT r.ingredient_id, i.name AS ingredient, i.unit, r.manual_qty, r.learned_qty,
+            round((r.learned_qty / r.manual_qty - 1) * 100, 1) AS diff_percent,
+            COALESCE(r.learned_qty > r.manual_qty * (1 + $3::numeric / 100), false) AS over_recipe
        FROM recipes r JOIN ingredients i ON i.id = r.ingredient_id
       WHERE r.menu_item_id = $1 AND r.business_id = $2
       ORDER BY i.name`,
-    [menuItemId, businessId],
+    [menuItemId, businessId, OVER_RECIPE_LIMIT_PERCENT],
   );
   return rows;
 }
@@ -108,11 +120,6 @@ export async function removeRecipeQty(businessId: number, menuItemId: number, in
   return rows[0].n > 0;
 }
 
-// A dish "uses more than its recipe" when the learned amount of an ingredient is
-// MORE than this many percent above the typed-in recipe amount (plan, section 2).
-// Recipe learning is off by 3.3% on average and 9.4% at worst on the demo data,
-// so a smaller limit would mark dishes that are fine.
-export const OVER_RECIPE_LIMIT_PERCENT = 10;
 
 export type OverRecipeLine = {
   menu_item_id: number;
@@ -145,4 +152,15 @@ export async function listOverRecipe(businessId: number): Promise<OverRecipeLine
     [businessId, OVER_RECIPE_LIMIT_PERCENT],
   );
   return rows;
+}
+
+// How many recipe lines each dish has, for the menu list: typed-in lines, and
+// lines the learning found. One query for the whole menu.
+export async function recipeLineCounts(businessId: number): Promise<Map<number, { manual: number; learned: number }>> {
+  const { rows } = await pool.query<{ menu_item_id: number; manual: number; learned: number }>(
+    `SELECT menu_item_id, count(manual_qty)::int AS manual, count(learned_qty)::int AS learned
+       FROM recipes WHERE business_id = $1 GROUP BY menu_item_id`,
+    [businessId],
+  );
+  return new Map(rows.map((r) => [r.menu_item_id, { manual: r.manual, learned: r.learned }]));
 }
