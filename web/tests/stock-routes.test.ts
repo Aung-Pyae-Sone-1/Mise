@@ -34,7 +34,7 @@ afterAll(async () => {
 async function ingredient(unit: "g" | "ml" | "pcs" = "g") {
   const { rows } = await pool.query(
     "INSERT INTO ingredients (business_id, name, unit, cost_per_unit) VALUES ($1, $2, $3, 0.5) RETURNING id",
-    [biz, `Thing ${Math.random()}`, unit],
+    [biz, `thing ${Math.random()}`, unit],
   );
   return rows[0].id as number;
 }

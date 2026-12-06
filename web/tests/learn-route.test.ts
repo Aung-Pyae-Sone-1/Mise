@@ -38,8 +38,8 @@ beforeAll(async () => {
   w = await createWorld("learn");
   biz = w.ownerA.businessId;
   const add = async (sql: string, params: unknown[]) => (await pool.query(sql, params)).rows[0].id as number;
-  flour = await add("INSERT INTO ingredients (business_id, name, unit) VALUES ($1, 'Flour', 'g') RETURNING id", [biz]);
-  salt = await add("INSERT INTO ingredients (business_id, name, unit) VALUES ($1, 'Salt', 'g') RETURNING id", [biz]);
+  flour = await add("INSERT INTO ingredients (business_id, name, unit) VALUES ($1, 'flour', 'g') RETURNING id", [biz]);
+  salt = await add("INSERT INTO ingredients (business_id, name, unit) VALUES ($1, 'salt', 'g') RETURNING id", [biz]);
   bread = await add("INSERT INTO menu_items (business_id, name, price) VALUES ($1, 'Bread', 50) RETURNING id", [biz]);
   soup = await add("INSERT INTO menu_items (business_id, name, price) VALUES ($1, 'Soup', 80) RETURNING id", [biz]);
   await pool.query("INSERT INTO recipes (business_id, menu_item_id, ingredient_id, manual_qty) VALUES ($1, $2, $3, 100)", [biz, bread, flour]);
@@ -86,7 +86,7 @@ describe("POST /api/recipes/learn", () => {
     const r = await call(learn.POST, "POST");
     expect(r.status).toBe(200);
     expect(r.json).toMatchObject({ saved: 1, learned: 2, min_share_pct: 5 });
-    expect(r.json.skipped_ingredients).toEqual([{ ingredient_id: salt, name: "Salt", days: 19 }]);
+    expect(r.json.skipped_ingredients).toEqual([{ ingredient_id: salt, name: "salt", days: 19 }]);
 
     const sent = JSON.parse(ml.mock.calls[0][1]!.body as string);
     expect(new Set(sent.usage.map((u: { ingredient_id: number }) => u.ingredient_id))).toEqual(new Set([flour]));

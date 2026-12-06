@@ -124,11 +124,15 @@ export async function importSales(
     // Every sale in ONE statement: unnest() turns the arrays into rows.
     // The JOIN only finds active menu items of this business, and the price is
     // the file's price, or else today's menu price (kept for ever in unit_price).
+    // A JOIN may return rows in any order, so WITH ORDINALITY numbers the file's
+    // lines and ORDER BY keeps that order: sales ids then follow the file.
     const inserted = await db.query(
       `INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price)
        SELECT $1, m.id, $2, r.sold_on, r.quantity, COALESCE(r.price, m.price)
-         FROM unnest($3::bigint[], $4::date[], $5::int[], $6::numeric[]) AS r(item_id, sold_on, quantity, price)
-         JOIN menu_items m ON m.id = r.item_id AND m.business_id = $1 AND m.active`,
+         FROM unnest($3::bigint[], $4::date[], $5::int[], $6::numeric[])
+              WITH ORDINALITY AS r(item_id, sold_on, quantity, price, line)
+         JOIN menu_items m ON m.id = r.item_id AND m.business_id = $1 AND m.active
+        ORDER BY r.line`,
       [businessId, uploadId, itemIds, rows.map((r) => r.date), rows.map((r) => r.quantity), rows.map((r) => r.price)],
     );
     // If a menu item was switched off since the preview, some rows found no item.

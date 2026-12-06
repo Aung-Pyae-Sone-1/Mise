@@ -87,9 +87,9 @@ describe("closing status", () => {
     const add = async (name: string, active = true) =>
       (await pool.query("INSERT INTO ingredients (business_id, name, unit, active) VALUES ($1, $2, 'g', $3) RETURNING id",
         [biz, name, active])).rows[0].id as number;
-    first = await add("Flour");
-    second = await add("Basil");
-    await add("Old thing", false); // switched off: never needs counting
+    first = await add("flour");
+    second = await add("basil");
+    await add("old thing", false); // switched off: never needs counting
   });
 
   const count = (ingredient: number, when: string) =>

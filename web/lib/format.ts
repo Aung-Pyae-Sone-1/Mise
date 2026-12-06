@@ -1,0 +1,82 @@
+// How dates and numbers look on screen. One place, so every page shows them the same way.
+
+const dayParts = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+// A business day comes from Postgres as "2026-12-05", with no time and no time zone.
+// Read it as midnight UTC and print it in UTC, so no time zone can move it to
+// another day: "Saturday 5 December 2026".
+// The parts are joined by hand, because Node versions disagree on the punctuation
+// ("Saturday, 5 December" or "Saturday 5 December").
+export function formatBusinessDay(day: string): string {
+  const parts = dayParts.formatToParts(new Date(`${day}T00:00:00Z`));
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("weekday")} ${get("day")} ${get("month")} ${get("year")}`;
+}
+
+// 0 -> "expires today", 1 -> "expires tomorrow", 4 -> "expires in 4 days".
+export function formatExpiresIn(daysLeft: number): string {
+  if (daysLeft === 0) return "expires today";
+  if (daysLeft === 1) return "expires tomorrow";
+  return `expires in ${daysLeft} days`;
+}
+
+const clock = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Bangkok", // the app's times are Bangkok time (plan, section 2)
+});
+
+// A moment -> "23:00" on a Bangkok clock, whatever the server's own time zone.
+export function formatClockTime(moment: Date): string {
+  return clock.format(moment);
+}
+
+const shortDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+// "2026-12-04" -> "4 Dec". Same idea as formatBusinessDay: read and print in UTC,
+// so the date never moves.
+export function formatShortDate(day: string): string {
+  const parts = shortDay.formatToParts(new Date(`${day}T00:00:00Z`));
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")} ${get("month")}`;
+}
+
+const dayAndClock = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Bangkok",
+});
+
+// A moment -> "4 Dec, 22:14" on a Bangkok calendar and clock. For things that
+// happened on an earlier day, where the time alone would not say which day.
+export function formatDayAndTime(moment: Date): string {
+  const parts = dayAndClock.formatToParts(moment);
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")} ${get("month")}, ${get("hour")}:${get("minute")}`;
+}
+
+// The demo stores ingredient names in lower case ("pancetta"); a line starts with a capital.
+export function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// Money, exact: "1090.00" -> "฿1,090", "189.50" -> "฿189.50". Works on the text
+// itself (never a JavaScript decimal), and keeps satang only when there are some.
+export function formatBaht(amount: string): string {
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(amount.trim());
+  if (!match) throw new Error(`Not an amount of money: ${amount}`);
+  const [, sign, whole, decimals = ""] = match;
+  const satang = decimals.padEnd(2, "0").slice(0, 2);
+  const withCommas = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${sign}฿${withCommas}${satang === "00" ? "" : `.${satang}`}`;
+}

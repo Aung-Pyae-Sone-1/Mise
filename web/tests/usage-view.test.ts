@@ -23,7 +23,7 @@ const adjust = (day: string, qty: number, reason: string) =>
 beforeAll(async () => {
   w = await createWorld("usage");
   biz = w.ownerA.businessId;
-  ing = (await pool.query("INSERT INTO ingredients (business_id, name, unit) VALUES ($1, 'Flour', 'g') RETURNING id", [biz])).rows[0].id;
+  ing = (await pool.query("INSERT INTO ingredients (business_id, name, unit) VALUES ($1, 'flour', 'g') RETURNING id", [biz])).rows[0].id;
 
   await count("2026-11-01", 1000);
   // 2 Nov: delivery of 500, a discard of 50, and a correction (ignored)

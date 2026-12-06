@@ -198,3 +198,23 @@ export async function listAdjustments(businessId: number, ingredientId: number) 
   );
   return rows;
 }
+
+export type CountToday = { ingredient_id: number; counted_qty: string; counted_at: Date; counted_by: string | null };
+
+// The latest count of each ingredient during business day `day`, for the count
+// list on the closing page. Same day boundaries as getClosingStatus() (both use
+// business_day_start), so the list and the "9 of 15 counted" can never disagree.
+// DISTINCT ON keeps the first row per ingredient in the ORDER BY order: the newest.
+export async function listCountsOnDay(businessId: number, day: string): Promise<CountToday[]> {
+  const { rows } = await pool.query<CountToday>(
+    `SELECT DISTINCT ON (c.ingredient_id) c.ingredient_id, c.counted_qty, c.counted_at, u.name AS counted_by
+       FROM stock_counts c
+       JOIN ingredients i ON i.id = c.ingredient_id AND i.business_id = $1
+       LEFT JOIN users u ON u.id = c.counted_by
+      WHERE c.counted_at >= business_day_start($1, $2::date)
+        AND c.counted_at <  business_day_start($1, $2::date + 1)
+      ORDER BY c.ingredient_id, c.counted_at DESC, c.id DESC`,
+    [businessId, day],
+  );
+  return rows;
+}

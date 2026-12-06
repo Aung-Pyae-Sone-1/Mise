@@ -58,6 +58,8 @@ const RULES: Record<string, Rule> = {
   "GET /api/settings/hours": "viewDashboard",
   "PUT /api/settings/hours": "editSettings",
   "GET /api/closing-status": "viewDashboard",
+  "GET /api/expiring": "viewDashboard",
+  "GET /api/recipe-drift": "viewDashboard",
 };
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;

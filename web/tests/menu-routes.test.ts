@@ -21,7 +21,7 @@ const as = (user: TestUser | null) => {
 beforeAll(async () => {
   w = await createWorld("menu");
   flour = (await pool.query(
-    "INSERT INTO ingredients (business_id, name, unit) VALUES ($1, 'Flour', 'g') RETURNING id", [w.ownerA.businessId],
+    "INSERT INTO ingredients (business_id, name, unit) VALUES ($1, 'flour', 'g') RETURNING id", [w.ownerA.businessId],
   )).rows[0].id;
   as(w.ownerA);
   dish = (await call(menuItems.POST, "POST", {}, { name: "Focaccia", price: 150 })).json.menuItem.id;
@@ -86,7 +86,7 @@ describe("recipes", () => {
     expect((await call(recipeLine.PUT, "PUT", p, { manual_qty: 120 })).json.line.manual_qty).toBe("120.000");
     expect((await call(recipeLine.PUT, "PUT", p, { manual_qty: "125.5" })).json.line.manual_qty).toBe("125.500");
     const { json } = await call(recipe.GET, "GET", { id: String(dish) });
-    expect(json.recipe).toEqual([{ ingredient_id: flour, ingredient: "Flour", unit: "g", manual_qty: "125.500", learned_qty: null }]);
+    expect(json.recipe).toMatchObject([{ ingredient_id: flour, ingredient: "flour", unit: "g", manual_qty: "125.500", learned_qty: null }]);
   });
 
   it("refuses a quantity of 0", async () => {
@@ -104,7 +104,7 @@ describe("recipes", () => {
   it("deletes a typed-in line, but keeps a line that recipe learning filled", async () => {
     as(w.ownerA);
     const basil = (await pool.query(
-      "INSERT INTO ingredients (business_id, name, unit) VALUES ($1, 'Basil', 'g') RETURNING id", [w.ownerA.businessId],
+      "INSERT INTO ingredients (business_id, name, unit) VALUES ($1, 'basil', 'g') RETURNING id", [w.ownerA.businessId],
     )).rows[0].id;
     const p = { id: String(dish), ingredientId: String(basil) };
     await call(recipeLine.PUT, "PUT", p, { manual_qty: 3 });

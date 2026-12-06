@@ -17,10 +17,13 @@ export type Ingredient = {
 const COLUMNS = `id, name, unit, cost_per_unit, min_level, max_level, active, updated_at`;
 
 // stock = what is left in batches that have not expired by `today` (the business day).
+// next_expiry = the soonest expiry date among batches still in stock (null: none expires).
 export async function listIngredients(businessId: number, today: string) {
-  const { rows } = await pool.query<Ingredient & { stock: string }>(
+  const { rows } = await pool.query<Ingredient & { stock: string; next_expiry: string | null; next_expiry_days: number | null }>(
     `SELECT i.id, i.name, i.unit, i.cost_per_unit, i.min_level, i.max_level, i.active, i.updated_at,
-            COALESCE(sum(b.qty_remaining) FILTER (WHERE b.expires_at IS NULL OR b.expires_at >= $2), 0) AS stock
+            COALESCE(sum(b.qty_remaining) FILTER (WHERE b.expires_at IS NULL OR b.expires_at >= $2), 0) AS stock,
+            min(b.expires_at) FILTER (WHERE b.qty_remaining > 0 AND b.expires_at >= $2) AS next_expiry,
+            min(b.expires_at) FILTER (WHERE b.qty_remaining > 0 AND b.expires_at >= $2) - $2::date AS next_expiry_days
        FROM ingredients i
        LEFT JOIN ingredient_batches b ON b.ingredient_id = i.id
       WHERE i.business_id = $1
