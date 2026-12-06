@@ -4,7 +4,7 @@ Restaurant inventory web app that learns how much of each ingredient every menu 
 
 The name comes from *mise en place*, the chef's term for "everything in its place".
 
-Status: in development. Phase 1 (database), Phase 2 (recipe learning and forecast) and Phase 3 (backend API) are built. Next is Phase 4, the frontend.
+Status: in development. Phase 1 (database), Phase 2 (recipe learning and forecast), Phase 3 (backend API) and Phase 4 (frontend) are built. Next is Phase 5: the dashboard, the waste report, and cost and margin per dish.
 
 ## What it does
 
@@ -13,6 +13,7 @@ Status: in development. Phase 1 (database), Phase 2 (recipe learning and forecas
 - Learns the real quantity of each ingredient per serving from stock and sales history, so it can spot dishes that use more than their recipe says.
 - Reminds staff to upload sales and count stock in a closing window after closing time, and lists batches that expire within 7 days.
 - Two roles, owner and staff, checked on the server for every request.
+- Web pages for all of it: home with alerts, menu and recipes, inventory, daily closing, settings, light and dark mode, and a public About page.
 
 All demo data is **synthetic**: an Italian bistro in Bangkok made by `data/generate.py`.
 
@@ -21,6 +22,7 @@ All demo data is **synthetic**: an Italian bistro in Bangkok made by `data/gener
 | Part | Choice |
 |---|---|
 | Web app and API | Next.js (App Router, route handlers), TypeScript |
+| Pages | Tailwind CSS and shadcn/ui |
 | Database | PostgreSQL 16, hand-written SQL with the `pg` driver, no ORM |
 | Login | Auth.js v5 (Credentials provider) and bcrypt |
 | ML service | Python, FastAPI, pandas, scipy |
@@ -36,11 +38,11 @@ Only the Next.js app talks to the database. The ML service receives rows as JSON
 
 | Folder | Contents |
 |---|---|
-| `web/` | Next.js app: API routes, query functions, tests |
+| `web/` | Next.js app: pages, API routes, query functions, tests |
 | `db/` | Migrations, migration runner, constraint tests, demo seed |
 | `ml/` | Recipe learning notebook and the FastAPI service |
 | `data/` | Synthetic data generator, sample sales CSV, answer key |
-| `docs/` | Details for each part: [database](docs/db.md), [ML service](docs/ml.md), [backend](docs/backend.md) |
+| `docs/` | Details for each part: [database](docs/db.md), [ML service](docs/ml.md), [backend](docs/backend.md), [frontend](docs/frontend.md) |
 
 ## Set up locally
 
@@ -94,9 +96,9 @@ npm run dev                      # http://localhost:3000
 
 | Part | Command | Checks |
 |---|---|---|
-| Database | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql` (from `db/`) | 54 constraint tests, rolled back at the end |
+| Database | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql` (from `db/`) | 55 constraint tests, rolled back at the end |
 | ML service | `pytest` (from `ml/`) | 22 tests |
-| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 241 tests |
+| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 314 tests |
 
 The web tests use the database in `web/.env.local`. They need the migrations and the demo seed, create their own small test businesses and remove them afterwards.
 
@@ -105,3 +107,4 @@ The web tests use the database in `web/.env.local`. They need the migrations and
 - [docs/db.md](docs/db.md): tables, design choices, migrations, business day, daily usage view, index check
 - [docs/ml.md](docs/ml.md): how recipes are learned, results on the demo data, forecast, endpoints
 - [docs/backend.md](docs/backend.md): login, roles, API routes, stock rules, CSV upload, recipe learning in the app, tests
+- [docs/frontend.md](docs/frontend.md): pages, how a page checks the login, g/kg and money formatting, daily closing, the closing reminder, light and dark mode, tests

@@ -2,7 +2,7 @@
 
 The API of the Next.js app in `web/`: route handlers under `web/app/api/`, with all SQL in `web/lib/queries/`.
 
-Built in Phase 3, on the database from [db.md](db.md) and the ML service from [ml.md](ml.md). Setup is in the [README](../README.md#4-web-app).
+Built in Phase 3 and extended in Phase 4 (two routes for the pages, two fixes), on the database from [db.md](db.md) and the ML service from [ml.md](ml.md). Setup is in the [README](../README.md#4-web-app).
 
 ## Code layout
 
@@ -86,19 +86,22 @@ The permissions table lives in one file, `lib/auth/permissions.ts`:
 | `/api/uploads/[id]` | GET / PUT, DELETE | viewDashboard / deleteUpload |
 | `/api/settings/hours` | GET / PUT | viewDashboard / editSettings |
 | `/api/closing-status` | GET | viewDashboard |
+| `/api/expiring` | GET | viewDashboard (batches expiring within 7 days) |
+| `/api/recipe-drift` | GET | viewDashboard (dish lines more than 10% over the recipe, in one request) |
 
 ## Ingredients, deliveries and menu
 
+- An ingredient's name is stored in lower case (the API lowers it, the database checks it), so "Basil" and "basil" cannot both exist.
 - An ingredient's unit (g, ml, pcs) cannot change after it is created, because old quantities would mean something else.
 - A change to the cost per unit is written to `audit_log`, since staff may change it.
 - A delivery (batch) starts full. Without a unit cost, the ingredient's cost is used.
-- A delivery can be deleted only on the day it was received and while nothing has been taken from it.
+- A delivery can be deleted only on the day it was received and while nothing has been taken from it. A correction batch (made by a stock count) can never be deleted, because that would rewrite the count's history (409).
 - A recipe line has a typed-in quantity and a learned quantity. Removing the typed-in quantity keeps the line if a learned value exists, otherwise deletes it.
 
 ## Opening hours and closing status
 
 - The owner sets opening time, closing time and the closing window. The business day rule is in SQL (see [db.md](db.md#business-day-migration-014)).
-- `GET /api/closing-status` tells the screen whether the closing window is before, open or after, whether today's sales are uploaded, and how many ingredients are counted (for example 9 of 15). The frontend will use it for a popup and banner. It is a reminder only, never a lock.
+- `GET /api/closing-status` tells the screen whether the closing window is before, open or after, whether today's sales are uploaded, and how many ingredients are counted (for example 9 of 15). The pages use it for the closing popup and banner ([frontend.md](frontend.md#closing-reminder)). It is a reminder only, never a lock.
 
 ## Stock rules
 
@@ -133,7 +136,7 @@ Format: `date, item_name, quantity`, optional `price`, columns in any order. The
 
 ```
 cd web
-npm test              # 241 tests
+npm test              # 314 tests (backend and frontend together)
 npm run typecheck
 npm run lint
 ```

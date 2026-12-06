@@ -2,7 +2,7 @@
 
 PostgreSQL 16 with hand-written SQL migrations. There is no ORM: the web app uses the `pg` driver with parameterised queries only.
 
-Built in Phase 1 (migrations `001`–`011`). Phase 3 added `012`–`015` for the backend.
+Built in Phase 1 (migrations `001`–`011`). Phase 3 added `012`–`015` for the backend, and Phase 4 added `016`.
 
 Setup is in the [README](../README.md#1-database).
 
@@ -34,6 +34,7 @@ An applied migration is never edited; a change gets a new numbered file.
 | `013_batch_source` | `ingredient_batches.source` (`delivery` or `correction`) | 3 |
 | `014_business_hours` | Opening hours, closing window, `business_day()` functions | 3 |
 | `015_daily_usage_view` | View `v_daily_usage` | 3 |
+| `016_ingredient_names_lowercase` | Ingredient names in lower case, so "Basil" and "basil" cannot be two ingredients. It stops with a message if two names of one business differ only in capitals | 4 |
 
 ## Tables
 
@@ -53,6 +54,7 @@ An applied migration is never edited; a change gets a new numbered file.
 - `ON DELETE` rules chosen per relation: owned children cascade; anything tied to sales or history blocks the delete.
 - Links between rows of one business carry `business_id` in a composite foreign key, so the database itself refuses a recipe that mixes two businesses.
 - Logins and emails are unique regardless of capital letters.
+- Ingredient names are stored in lower case (`CHECK (name = lower(name))`); the pages show them with a capital first letter.
 - Delivery dates are always supplied by the app (the business day, below), because the database clock runs in UTC.
 - A correction batch (`source = 'correction'`) never has an expiry date.
 
@@ -94,7 +96,7 @@ Known limits: a real bookkeeping mistake looks like cooking, and a delivery or d
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql        # run from db/
 ```
 
-`db/tests.sql` runs 54 checks. Invalid data must be refused (negative quantities, bad roles, duplicate names, rows linking two businesses, bad opening hours, a correction batch with an expiry date, and so on) and valid data must be accepted. Each refusal is checked for the right kind of error, so a test cannot pass for the wrong reason. The script stops with `TEST FAILED` if anything unexpected happens, and rolls everything back.
+`db/tests.sql` runs 55 checks. Invalid data must be refused (negative quantities, bad roles, duplicate names, rows linking two businesses, bad opening hours, an ingredient name with a capital letter, a correction batch with an expiry date, and so on) and valid data must be accepted. Each refusal is checked for the right kind of error, so a test cannot pass for the wrong reason. The script stops with `TEST FAILED` if anything unexpected happens, and rolls everything back.
 
 ## Demo data (synthetic)
 
