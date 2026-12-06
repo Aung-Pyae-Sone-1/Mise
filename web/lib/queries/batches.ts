@@ -52,21 +52,23 @@ export async function createBatch(businessId: number, ingredientId: number, inpu
 
 // Undo a delivery typed by mistake. Only allowed on the day it was received and
 // while nothing has been taken from it; after that the stock history depends on it.
+// Only a DELIVERY can be undone. A correction batch belongs to a stock count:
+// deleting it would silently undo the correction while its adjustment row stays.
 export async function deleteBatch(businessId: number, batchId: number, today: string) {
-  const { rows } = await pool.query<{ received_at: string; untouched: boolean }>(
-    `SELECT b.received_at, b.qty_remaining = b.qty_received AS untouched
+  const { rows } = await pool.query<{ received_at: string; untouched: boolean; source: Batch["source"] }>(
+    `SELECT b.received_at, b.qty_remaining = b.qty_received AS untouched, b.source
        FROM ingredient_batches b JOIN ingredients i ON i.id = b.ingredient_id
       WHERE b.id = $1 AND i.business_id = $2`,
     [batchId, businessId],
   );
   const batch = rows[0];
   if (!batch) return "not_found" as const;
-  if (!batch.untouched || batch.received_at !== today) return "locked" as const;
+  if (batch.source !== "delivery" || !batch.untouched || batch.received_at !== today) return "locked" as const;
 
   // Check again inside the DELETE, in case stock was used since the SELECT.
   const deleted = await pool.query(
     `DELETE FROM ingredient_batches
-      WHERE id = $1 AND qty_remaining = qty_received AND received_at = $2`,
+      WHERE id = $1 AND source = 'delivery' AND qty_remaining = qty_received AND received_at = $2`,
     [batchId, today],
   );
   return deleted.rowCount === 1 ? ("deleted" as const) : ("locked" as const);
