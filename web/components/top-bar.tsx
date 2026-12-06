@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { LogOutButton } from "@/components/log-out-button";
+import { NavLinks } from "@/components/nav-links";
 import { UnitSwitch } from "@/components/unit-switch";
 import type { ActiveUser } from "@/lib/queries/users";
 import type { UnitChoice } from "@/lib/units";
 
 // The bar on every logged-in page. It only SHOWS who is logged in; the checks
 // themselves happen in requirePageUser() and in every API route.
-// Links to Menu, Inventory, Closing and Settings are added as those pages are built.
 export function TopBar({ user, units }: { user: ActiveUser; units: UnitChoice }) {
   return (
     <header className="bg-foreground text-background">
@@ -15,6 +15,7 @@ export function TopBar({ user, units }: { user: ActiveUser; units: UnitChoice })
         <Link href="/" className="mr-3 py-2 text-xl font-bold tracking-wide text-background">
           Mise
         </Link>
+        <NavLinks />
         <Link href="/about" className="inline-flex min-h-11 items-center rounded-md px-3 text-[15px] text-background/75 hover:text-background">
           About
         </Link>

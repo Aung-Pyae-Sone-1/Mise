@@ -8,9 +8,10 @@ export type Batch = {
   unit_cost: string | null;
   received_at: string;
   expires_at: string | null;
+  source: "delivery" | "correction"; // a correction batch comes from a stock count higher than the records
 };
 
-const COLUMNS = `b.id, b.ingredient_id, b.qty_received, b.qty_remaining, b.unit_cost, b.received_at, b.expires_at`;
+const COLUMNS = `b.id, b.ingredient_id, b.qty_received, b.qty_remaining, b.unit_cost, b.received_at, b.expires_at, b.source`;
 
 // null means: no such ingredient in this business.
 export async function listBatches(businessId: number, ingredientId: number): Promise<Batch[] | null> {

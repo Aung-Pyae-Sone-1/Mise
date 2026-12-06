@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatQuantity, parseUnitChoice } from "../lib/units";
+import { formatQuantity, parseUnitChoice, toChosenAmount, toStoredAmount, unitLabel } from "../lib/units";
 
 describe("formatQuantity", () => {
   it("shows the stored unit when g / ml is chosen", () => {
@@ -53,5 +53,59 @@ describe("parseUnitChoice", () => {
     expect(parseUnitChoice("small")).toBe("small");
     expect(parseUnitChoice(undefined)).toBe("small");
     expect(parseUnitChoice("tons")).toBe("small");
+  });
+});
+
+describe("toStoredAmount", () => {
+  it("keeps g, ml and pcs as typed when g / ml is chosen", () => {
+    expect(toStoredAmount("500", "g", "small")).toEqual({ ok: true, value: "500" });
+    expect(toStoredAmount(" 12.5 ", "ml", "small")).toEqual({ ok: true, value: "12.500" });
+    expect(toStoredAmount("3", "pcs", "large")).toEqual({ ok: true, value: "3" });
+  });
+
+  it("turns kg into g and L into ml, exactly", () => {
+    expect(toStoredAmount("5", "g", "large")).toEqual({ ok: true, value: "5000" });
+    expect(toStoredAmount("1.25", "g", "large")).toEqual({ ok: true, value: "1250" });
+    expect(toStoredAmount("0.000001", "g", "large")).toEqual({ ok: true, value: "0.001" });
+    expect(toStoredAmount("0.3", "ml", "large")).toEqual({ ok: true, value: "300" });
+  });
+
+  it("refuses more decimals than the database can keep", () => {
+    expect(toStoredAmount("1.2345", "g", "small")).toMatchObject({ ok: false, error: "at most 3 decimals in g" });
+    expect(toStoredAmount("1.0000001", "g", "large")).toMatchObject({ ok: false, error: "at most 6 decimals in kg" });
+  });
+
+  it("refuses anything that is not a plain number", () => {
+    for (const bad of ["", "abc", "-5", "1,5", "1e3", "5 kg"]) {
+      expect(toStoredAmount(bad, "g", "small").ok).toBe(false);
+    }
+  });
+});
+
+describe("unitLabel", () => {
+  it("names the unit the person sees", () => {
+    expect(unitLabel("g", "large")).toBe("kg");
+    expect(unitLabel("ml", "large")).toBe("L");
+    expect(unitLabel("pcs", "large")).toBe("pcs");
+    expect(unitLabel("g", "small")).toBe("g");
+  });
+});
+
+describe("toChosenAmount", () => {
+  it("writes a stored amount in the chosen unit, exactly, for an input box", () => {
+    expect(toChosenAmount("1300.000", "g", "large")).toBe("1.3");
+    expect(toChosenAmount("1300.000", "g", "small")).toBe("1300");
+    expect(toChosenAmount("0.001", "g", "large")).toBe("0.000001");
+    expect(toChosenAmount("826.400", "ml", "small")).toBe("826.4");
+    expect(toChosenAmount("12.000", "pcs", "large")).toBe("12");
+  });
+
+  it("goes back to the same stored amount when the form is saved unchanged", () => {
+    for (const stored of ["1300.000", "0.001", "999.960", "15905.671", "7"]) {
+      for (const choice of ["small", "large"] as const) {
+        const back = toStoredAmount(toChosenAmount(stored, "g", choice), "g", choice);
+        expect(back.ok && Number(back.value)).toBe(Number(stored));
+      }
+    }
   });
 });

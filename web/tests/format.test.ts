@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBusinessDay, formatClockTime, formatExpiresIn } from "../lib/format";
+import { formatBusinessDay, formatClockTime, formatExpiresIn, formatShortDate } from "../lib/format";
 
 describe("formatBusinessDay", () => {
   it("writes the day out in full", () => {
@@ -25,5 +25,13 @@ describe("formatClockTime", () => {
   it("shows Bangkok time, 24-hour", () => {
     expect(formatClockTime(new Date("2026-12-05T16:00:00Z"))).toBe("23:00");
     expect(formatClockTime(new Date("2026-12-05T17:30:00Z"))).toBe("00:30");
+  });
+});
+
+describe("formatShortDate", () => {
+  it("writes day and short month, and never moves the day", () => {
+    expect(formatShortDate("2026-12-04")).toBe("4 Dec");
+    expect(formatShortDate("2026-01-01")).toBe("1 Jan");
+    expect(formatShortDate("2026-12-31")).toBe("31 Dec");
   });
 });

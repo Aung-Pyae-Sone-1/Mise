@@ -52,3 +52,48 @@ function writeThousandths(thousandths: bigint): string {
   const decimals = rest === ZERO ? "" : "." + rest.toString().padStart(3, "0");
   return `${negative ? "-" : ""}${whole}${decimals}`;
 }
+
+// The unit to show next to an amount or an input box: "kg" when large is chosen.
+export function unitLabel(unit: Unit, choice: UnitChoice): string {
+  return choice === "large" && unit !== "pcs" ? LARGE[unit] : unit;
+}
+
+export type Typed = { ok: true; value: string } | { ok: false; error: string };
+
+// What a person typed, in the unit they chose, turned into the stored unit
+// (g, ml or pcs) as exact text for the API: "5" kg -> "5000", "1.25" kg -> "1250".
+// The database keeps 3 decimals of g, so in kg up to 6 decimals are allowed.
+// Same exact maths as above: whole numbers of thousandths, never JavaScript decimals.
+export function toStoredAmount(typed: string, unit: Unit, choice: UnitChoice): Typed {
+  const text = typed.trim();
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!match) return { ok: false, error: "must be a number, like 12 or 0.5" };
+  const [, whole, decimals = ""] = match;
+  const large = choice === "large" && unit !== "pcs";
+  const allowed = large ? 6 : 3;
+  if (decimals.length > allowed) return { ok: false, error: `at most ${allowed} decimals in ${unitLabel(unit, choice)}` };
+  // Padding the decimals gives a whole number of thousandths of g (or ml, pcs):
+  // in kg, 6 decimals are millionths of a kg, which ARE thousandths of a g.
+  const thousandths = BigInt(whole + decimals.padEnd(allowed, "0"));
+  return { ok: true, value: plainThousandths(thousandths) };
+}
+
+// 5000000 -> "5000", 1250500 -> "1250.500": no thousands commas, for the API.
+function plainThousandths(thousandths: bigint): string {
+  const whole = (thousandths / THOUSAND).toString();
+  const rest = thousandths % THOUSAND;
+  return rest === ZERO ? whole : `${whole}.${rest.toString().padStart(3, "0")}`;
+}
+
+// The other way, for filling an input box: a stored amount in the chosen unit,
+// exact and without commas or trailing zeros. 1300 g -> "1.3" (kg), "1300" (g).
+// Nothing is cut off here, so saving the form unchanged stores the same amount.
+export function toChosenAmount(stored: string, unit: Unit, choice: UnitChoice): string {
+  const thousandths = toThousandths(stored);
+  const large = choice === "large" && unit !== "pcs";
+  const scale = large ? BigInt(1000000) : THOUSAND; // kg: millionths, g: thousandths
+  const digits = large ? 6 : 3;
+  const whole = (thousandths / scale).toString();
+  const rest = (thousandths % scale).toString().padStart(digits, "0").replace(/0+$/, "");
+  return rest ? `${whole}.${rest}` : whole;
+}

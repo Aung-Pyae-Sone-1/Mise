@@ -37,3 +37,18 @@ const clock = new Intl.DateTimeFormat("en-GB", {
 export function formatClockTime(moment: Date): string {
   return clock.format(moment);
 }
+
+const shortDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+// "2026-12-04" -> "4 Dec". Same idea as formatBusinessDay: read and print in UTC,
+// so the date never moves.
+export function formatShortDate(day: string): string {
+  const parts = shortDay.formatToParts(new Date(`${day}T00:00:00Z`));
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")} ${get("month")}`;
+}
+
+// The demo stores ingredient names in lower case ("pancetta"); a line starts with a capital.
+export function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

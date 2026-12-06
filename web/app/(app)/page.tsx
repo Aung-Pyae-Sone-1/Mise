@@ -1,7 +1,8 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/page-guard";
-import { formatBusinessDay, formatClockTime, formatExpiresIn } from "@/lib/format";
+import { capitalise, formatBusinessDay, formatClockTime, formatExpiresIn } from "@/lib/format";
 import { expiryLevel, isBelowMinimum } from "@/lib/levels";
 import { listExpiringBatches } from "@/lib/queries/batches";
 import { currentBusinessDay, getClosingStatus } from "@/lib/queries/business";
@@ -72,7 +73,7 @@ export default async function HomePage() {
         {nothingToDo && <p className="text-muted-foreground">Nothing needs attention right now.</p>}
 
         {urgent.length > 0 && (
-          <AttentionCard tone="urgent" label="Expires in 0 to 2 days" title={plural(urgent.length, "batch", "batches") + " to use first"}>
+          <AttentionCard tone="urgent" label="Expires in 0 to 2 days" title={plural(urgent.length, "batch", "batches") + " to use first"} href="/inventory?filter=expiring">
             {urgent.map((b) => (
               <li key={b.batch_id}>
                 {capitalise(b.name)}, {formatQuantity(b.qty_remaining, b.unit, units)}, {formatExpiresIn(b.days_left)}
@@ -82,7 +83,7 @@ export default async function HomePage() {
         )}
 
         {low.length > 0 && (
-          <AttentionCard tone="warning" label="Below minimum" title={plural(low.length, "ingredient", "ingredients") + " running low"}>
+          <AttentionCard tone="warning" label="Below minimum" title={plural(low.length, "ingredient", "ingredients") + " running low"} href="/inventory?filter=low">
             {low.map((i) => (
               <li key={i.id}>
                 {capitalise(i.name)}: {formatQuantity(i.stock, i.unit, units)} left, minimum{" "}
@@ -107,6 +108,14 @@ export default async function HomePage() {
           </AttentionCard>
         )}
       </section>
+
+      {/* Big buttons to each part. Menu, Daily closing and Settings join as they are built. */}
+      <nav aria-label="Parts of Mise" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Link href="/inventory" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
+          <span className="text-lg font-semibold">Inventory</span>
+          <span className="text-muted-foreground">Stock, deliveries, discards and expiry</span>
+        </Link>
+      </nav>
     </main>
   );
 }
@@ -122,7 +131,7 @@ function Status({ label, done, children }: { label: string; done: boolean; child
 
 // One "needs attention" card. Colour is never the only signal: each card also
 // has a written label, for people who cannot tell red from orange.
-function AttentionCard({ tone, label, title, children }: { tone: "urgent" | "warning"; label: string; title: string; children: ReactNode }) {
+function AttentionCard({ tone, label, title, href, children }: { tone: "urgent" | "warning"; label: string; title: string; href?: string; children: ReactNode }) {
   const badge = tone === "urgent" ? "bg-destructive/10 text-destructive" : "bg-amber-100 text-amber-900";
   return (
     <Card className="flex flex-row flex-wrap items-start gap-x-5 gap-y-2 px-6 py-5">
@@ -131,15 +140,15 @@ function AttentionCard({ tone, label, title, children }: { tone: "urgent" | "war
         <h3 className="font-semibold">{title}</h3>
         <ul className="flex flex-col gap-1 text-muted-foreground">{children}</ul>
       </div>
+      {href && (
+        <Link href={href} className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">
+          View in inventory
+        </Link>
+      )}
     </Card>
   );
 }
 
 function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
-}
-
-// The demo stores ingredient names in lower case ("pancetta"); a line starts with a capital.
-function capitalise(text: string) {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
