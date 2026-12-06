@@ -1,3 +1,4 @@
+import { ClosingReminder } from "@/components/closing-reminder";
 import { TopBar } from "@/components/top-bar";
 import { requirePageUser } from "@/lib/auth/page-guard";
 import { getUnitChoice } from "@/lib/unit-choice";
@@ -18,6 +19,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <TopBar user={user} units={units} />
+      {/* Popup and banner during the closing window; it asks the server itself. */}
+      <ClosingReminder />
       <div className="flex flex-1 flex-col">{children}</div>
     </>
   );
