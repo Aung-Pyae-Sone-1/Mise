@@ -88,7 +88,7 @@ export function InventoryTable({ rows, initialFilter }: { rows: Row[]; initialFi
                 <td className="px-5 py-3 text-right text-muted-foreground tabular-nums">{r.min}</td>
                 <td className="px-5 py-3">
                   {r.low ? (
-                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-medium text-amber-900">Low</span>
+                    <span className="rounded-full bg-warning px-2.5 py-0.5 text-sm font-medium text-warning-foreground">Low</span>
                   ) : (
                     <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-sm font-medium text-primary">OK</span>
                   )}

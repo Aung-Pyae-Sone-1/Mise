@@ -5,6 +5,13 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* Mise's own roles, on top of shadcn's: the top bar and the amber "warning" look. */
+  --color-bar: var(--bar);
+  --color-bar-foreground: var(--bar-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-border: var(--warning-border);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
@@ -49,7 +56,9 @@
 }
 
 :root {
-  /* Mise colours (light mode). Components use these roles, never raw colours. */
+  /* Mise colours (light mode). Components use these roles, never raw colours,
+     so each role only needs a second value for dark mode (below). */
+  color-scheme: light; /* native controls (time pickers, selects, scroll bars) */
   --background: oklch(0.972 0.003 128.5); /* #F5F6F4 page */
   --foreground: oklch(0.234 0.014 163.5); /* #18201C text */
   --card: oklch(1 0 0);
@@ -68,6 +77,12 @@
   --border: oklch(0.905 0.008 139.4); /* #DDE1DC */
   --input: oklch(0.835 0.010 155.1); /* #C4CBC6 input borders */
   --ring: oklch(0.476 0.077 161.9);
+  --bar: oklch(0.234 0.014 163.5); /* #18201C top bar */
+  --bar-foreground: oklch(0.985 0 0);
+  --warning: oklch(0.962 0.059 95.6); /* badges: "expires in 4 days", "Low" */
+  --warning-soft: oklch(0.987 0.022 95.3); /* notice boxes */
+  --warning-foreground: oklch(0.414 0.112 45.9); /* amber-brown text */
+  --warning-border: oklch(0.879 0.169 91.6);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -84,38 +99,48 @@
   --sidebar-ring: oklch(0.708 0 0);
 }
 
+/* Mise colours, dark mode. Set by the theme script in app/layout.tsx, which
+   puts class="dark" on <html>. Each text colour keeps at least 6:1 contrast
+   with its background (WCAG AA asks for 4.5:1). */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
+  color-scheme: dark;
+  --background: oklch(0.175 0.010 163); /* #0D120F */
+  --foreground: oklch(0.935 0.008 140); /* #E7EBE6 */
+  --card: oklch(0.215 0.012 163); /* #151B18 */
+  --card-foreground: oklch(0.935 0.008 140);
+  --popover: oklch(0.215 0.012 163);
+  --popover-foreground: oklch(0.935 0.008 140);
+  --primary: oklch(0.70 0.11 160); /* #59B387 the basil green, lighter to read on dark */
+  --primary-foreground: oklch(0.175 0.010 163);
+  --secondary: oklch(0.265 0.012 163);
+  --secondary-foreground: oklch(0.935 0.008 140);
+  --muted: oklch(0.265 0.012 163); /* #202724 */
+  --muted-foreground: oklch(0.735 0.014 155); /* #A3ACA5 */
+  --accent: oklch(0.265 0.012 163);
+  --accent-foreground: oklch(0.935 0.008 140);
+  --destructive: oklch(0.705 0.165 25); /* #F6706A */
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --input: oklch(1 0 0 / 18%);
+  --ring: oklch(0.70 0.11 160);
+  --bar: oklch(0.235 0.012 163); /* a step lighter than the page, so it still reads as a bar */
+  --bar-foreground: oklch(0.97 0 0);
+  --warning: oklch(0.33 0.065 75); /* #493006 */
+  --warning-soft: oklch(0.27 0.045 75); /* #33230A */
+  --warning-foreground: oklch(0.90 0.11 90); /* #FADB86 */
+  --warning-border: oklch(0.47 0.09 75);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar: oklch(0.215 0.012 163);
+  --sidebar-foreground: oklch(0.935 0.008 140);
+  --sidebar-primary: oklch(0.70 0.11 160);
+  --sidebar-primary-foreground: oklch(0.175 0.010 163);
+  --sidebar-accent: oklch(0.265 0.012 163);
+  --sidebar-accent-foreground: oklch(0.935 0.008 140);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar-ring: oklch(0.70 0.11 160);
 }
 
 @layer base {

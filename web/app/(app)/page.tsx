@@ -134,7 +134,7 @@ export default async function HomePage() {
         </Link>
         <Link href="/settings" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
           <span className="text-lg font-semibold">Settings</span>
-          <span className="text-muted-foreground">Opening hours and the closing window</span>
+          <span className="text-muted-foreground">Light or dark colours, opening hours</span>
         </Link>
       </nav>
     </main>
@@ -145,7 +145,7 @@ function Status({ label, done, children }: { label: string; done: boolean; child
   return (
     <div className="min-w-40 rounded-lg border px-4 py-2.5">
       <div className="text-sm text-muted-foreground">{label}</div>
-      <div className={done ? "font-semibold text-primary" : "font-semibold text-amber-800"}>{children}</div>
+      <div className={done ? "font-semibold text-primary" : "font-semibold text-warning-foreground"}>{children}</div>
     </div>
   );
 }
@@ -155,7 +155,7 @@ function Status({ label, done, children }: { label: string; done: boolean; child
 type AttentionProps = { tone: "urgent" | "warning"; label: string; title: string; href?: string; linkText?: string; children: ReactNode };
 
 function AttentionCard({ tone, label, title, href, linkText, children }: AttentionProps) {
-  const badge = tone === "urgent" ? "bg-destructive/10 text-destructive" : "bg-amber-100 text-amber-900";
+  const badge = tone === "urgent" ? "bg-destructive/10 text-destructive" : "bg-warning text-warning-foreground";
   return (
     <Card className="flex flex-row flex-wrap items-start gap-x-5 gap-y-2 px-6 py-5">
       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge}`}>{label}</span>

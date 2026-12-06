@@ -65,7 +65,7 @@ export default async function MenuPage() {
                   <td className="px-5 py-3 text-right text-muted-foreground tabular-nums">{counts.get(d.id)?.manual ?? 0}</td>
                   <td className="px-5 py-3">
                     {lines ? (
-                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-medium text-amber-900">
+                      <span className="rounded-full bg-warning px-2.5 py-0.5 text-sm font-medium text-warning-foreground">
                         Uses more: {capitalise(lines.join(", "))}
                       </span>
                     ) : (

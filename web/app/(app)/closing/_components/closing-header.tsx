@@ -72,7 +72,7 @@ function Job({ label, done, children }: { label: string; done: boolean; children
   return (
     <li className="min-w-44 rounded-lg border bg-card px-4 py-2.5">
       <div className="text-sm text-muted-foreground">{label}</div>
-      <div className={done ? "font-semibold text-primary" : "font-semibold text-amber-800"}>
+      <div className={done ? "font-semibold text-primary" : "font-semibold text-warning-foreground"}>
         {done && <span aria-hidden>✓ </span>}
         {children}
       </div>

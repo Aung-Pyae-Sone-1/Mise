@@ -15,7 +15,7 @@ export function LogOutButton() {
         setPending(true);
         void signOut({ redirectTo: "/logged-out" });
       }}
-      className="inline-flex min-h-11 items-center rounded-md px-2 text-sm text-background/75 hover:text-background focus-visible:ring-2 focus-visible:ring-background/60 focus-visible:outline-none disabled:opacity-60"
+      className="inline-flex min-h-11 items-center rounded-md px-2 text-sm text-bar-foreground/75 hover:text-bar-foreground focus-visible:ring-2 focus-visible:ring-bar-foreground/60 focus-visible:outline-none disabled:opacity-60"
     >
       {pending ? "Logging out…" : "Log out"}
     </button>

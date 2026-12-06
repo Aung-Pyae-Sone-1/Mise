@@ -7,6 +7,6 @@ export function ExpiryBadge({ date, daysLeft }: { date: string; daysLeft: number
   const level = expiryLevel(daysLeft);
   const text = `${formatShortDate(date)}, ${formatExpiresIn(daysLeft)}`;
   if (level === "later") return <span>{text}</span>;
-  const colour = level === "urgent" ? "bg-destructive/10 text-destructive" : "bg-amber-100 text-amber-900";
+  const colour = level === "urgent" ? "bg-destructive/10 text-destructive" : "bg-warning text-warning-foreground";
   return <span className={`rounded-full px-2.5 py-0.5 text-sm font-medium whitespace-nowrap ${colour}`}>{text}</span>;
 }

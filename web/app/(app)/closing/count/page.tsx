@@ -46,7 +46,7 @@ export default async function CountPage() {
           <h2 id="count-title" className="text-xl font-semibold">
             Count stock
           </h2>
-          <p className="rounded-lg bg-amber-50 px-4 py-2.5 font-medium text-amber-900">
+          <p className="rounded-lg bg-warning-soft px-4 py-2.5 font-medium text-warning-foreground">
             Count what is really on the shelf. Do not count expired food: Mise writes it off by itself.
           </p>
           <p className="text-sm text-muted-foreground">

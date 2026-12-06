@@ -10,13 +10,13 @@ import type { UnitChoice } from "@/lib/units";
 // themselves happen in requirePageUser() and in every API route.
 export function TopBar({ user, units }: { user: ActiveUser; units: UnitChoice }) {
   return (
-    <header className="bg-foreground text-background">
+    <header className="bg-bar text-bar-foreground">
       <nav aria-label="Main" className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center gap-2 px-6">
-        <Link href="/" className="mr-3 py-2 text-xl font-bold tracking-wide text-background">
+        <Link href="/" className="mr-3 py-2 text-xl font-bold tracking-wide text-bar-foreground">
           Mise
         </Link>
         <NavLinks />
-        <Link href="/about" className="inline-flex min-h-11 items-center rounded-md px-3 text-[15px] text-background/75 hover:text-background">
+        <Link href="/about" className="inline-flex min-h-11 items-center rounded-md px-3 text-[15px] text-bar-foreground/75 hover:text-bar-foreground">
           About
         </Link>
         <div className="flex-1" />

@@ -25,7 +25,7 @@ export function NavLinks() {
             aria-current={current ? "page" : undefined}
             className={
               "inline-flex min-h-11 items-center rounded-md px-3 text-[15px] " +
-              (current ? "bg-background/15 font-semibold text-background" : "text-background/75 hover:text-background")
+              (current ? "bg-bar-foreground/15 font-semibold text-bar-foreground" : "text-bar-foreground/75 hover:text-bar-foreground")
             }
           >
             {link.label}

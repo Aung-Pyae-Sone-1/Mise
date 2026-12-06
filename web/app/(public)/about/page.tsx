@@ -70,10 +70,10 @@ export default function AboutPage() {
           </ol>
         </section>
 
-        <section className="flex flex-wrap items-center gap-8 rounded-2xl bg-foreground p-8 text-background sm:p-10">
+        <section className="flex flex-wrap items-center gap-8 rounded-2xl bg-bar p-8 text-bar-foreground sm:p-10">
           <div className="flex flex-[1_1_22rem] flex-col gap-3">
             <h2 className="text-2xl font-semibold">What it found in the demo bistro</h2>
-            <p className="leading-relaxed text-background/80">
+            <p className="leading-relaxed text-bar-foreground/80">
               Spaghetti Carbonara uses almost 20% more pancetta than its recipe says. Two other dishes were also over
               their recipe. The app found all three from stock counts and sales alone.
             </p>

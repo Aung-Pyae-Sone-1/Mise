@@ -261,16 +261,16 @@ export function SalesUpload({ dishes, replacing, onDone }: { dishes: Dish[]; rep
           )}
 
           {overlaps.length > 0 && (
-            <Card className="gap-2 border-amber-300 bg-amber-50 px-5 py-5">
-              <h2 className="font-semibold text-amber-900">Some of these days are already uploaded</h2>
-              <ul className="text-amber-900">
+            <Card className="gap-2 border-warning-border bg-warning-soft px-5 py-5">
+              <h2 className="font-semibold text-warning-foreground">Some of these days are already uploaded</h2>
+              <ul className="text-warning-foreground">
                 {overlaps.map((o) => (
                   <li key={o.id}>
                     {o.filename}: {dateRange(o.period_start, o.period_end)}
                   </li>
                 ))}
               </ul>
-              <p className="text-sm text-amber-900">
+              <p className="text-sm text-warning-foreground">
                 Importing adds these sales again, so they would count twice. If an old file was wrong, the owner can replace it under
                 Past uploads.
               </p>

@@ -59,7 +59,7 @@ export default async function DishPage({ params }: PageProps<"/menu/[id]">) {
       </header>
 
       {overLines.length > 0 && (
-        <div className="flex flex-col gap-1 rounded-xl border border-amber-300 bg-amber-50 px-5 py-4 text-amber-950">
+        <div className="flex flex-col gap-1 rounded-xl border border-warning-border bg-warning-soft px-5 py-4 text-warning-foreground">
           <strong>Uses more than its recipe</strong>
           {overLines.map((l) => (
             <span key={l.ingredient_id}>
@@ -101,7 +101,7 @@ export default async function DishPage({ params }: PageProps<"/menu/[id]">) {
                         {l.diff_percent === null ? (
                           <span className="text-muted-foreground">–</span>
                         ) : l.over_recipe ? (
-                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-medium text-amber-900">+{l.diff_percent}%</span>
+                          <span className="rounded-full bg-warning px-2.5 py-0.5 text-sm font-medium text-warning-foreground">+{l.diff_percent}%</span>
                         ) : (
                           <span className="text-muted-foreground">{l.diff_percent.startsWith("-") ? l.diff_percent : `+${l.diff_percent}`}%</span>
                         )}

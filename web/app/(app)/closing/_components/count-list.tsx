@@ -98,7 +98,7 @@ export function CountList({ rows, units }: { rows: Row[]; units: UnitChoice }) {
                       </p>
                     )}
                   </td>
-                  <td className="px-5 py-3 text-muted-foreground">{row.today ?? <span className="text-amber-800">Not counted yet</span>}</td>
+                  <td className="px-5 py-3 text-muted-foreground">{row.today ?? <span className="text-warning-foreground">Not counted yet</span>}</td>
                   <td className="px-5 py-2">
                     <div className="flex items-center gap-2">
                       <Input

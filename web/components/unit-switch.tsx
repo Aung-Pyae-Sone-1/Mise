@@ -24,7 +24,7 @@ export function UnitSwitch({ current }: { current: UnitChoice }) {
   }
 
   return (
-    <div role="group" aria-label="Units for amounts" className="flex rounded-md bg-background/10 p-0.5">
+    <div role="group" aria-label="Units for amounts" className="flex rounded-md bg-bar-foreground/10 p-0.5">
       {OPTIONS.map((option) => (
         <button
           key={option.value}
@@ -32,8 +32,8 @@ export function UnitSwitch({ current }: { current: UnitChoice }) {
           aria-pressed={option.value === current}
           onClick={() => choose(option.value)}
           className={
-            "min-h-9 rounded px-2.5 text-sm focus-visible:ring-2 focus-visible:ring-background/60 focus-visible:outline-none " +
-            (option.value === current ? "bg-background font-semibold text-foreground" : "text-background/75 hover:text-background")
+            "min-h-9 rounded px-2.5 text-sm focus-visible:ring-2 focus-visible:ring-bar-foreground/60 focus-visible:outline-none " +
+            (option.value === current ? "bg-bar-foreground font-semibold text-bar" : "text-bar-foreground/75 hover:text-bar-foreground")
           }
         >
           {option.label}

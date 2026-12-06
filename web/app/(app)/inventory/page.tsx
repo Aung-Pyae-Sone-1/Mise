@@ -70,7 +70,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
             {expiring.map((b) => {
               const level = expiryLevel(b.days_left);
               const frame =
-                level === "urgent" ? "border-destructive/30 bg-destructive/5" : level === "soon" ? "border-amber-300 bg-amber-50" : "bg-card";
+                level === "urgent" ? "border-destructive/30 bg-destructive/5" : level === "soon" ? "border-warning-border bg-warning-soft" : "bg-card";
               return (
                 <li key={b.batch_id}>
                   <Link href={`/inventory/${b.ingredient_id}`} className={`flex h-full flex-col gap-1.5 rounded-lg border p-4 hover:shadow-sm ${frame}`}>
