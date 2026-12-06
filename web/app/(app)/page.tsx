@@ -118,7 +118,7 @@ export default async function HomePage() {
         )}
       </section>
 
-      {/* Big buttons to each part. Settings joins when it is built. */}
+      {/* Big buttons to each part. */}
       <nav aria-label="Parts of Mise" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Link href="/menu" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
           <span className="text-lg font-semibold">Menu</span>
@@ -131,6 +131,10 @@ export default async function HomePage() {
         <Link href="/closing" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
           <span className="text-lg font-semibold">Daily closing</span>
           <span className="text-muted-foreground">Upload the day&apos;s sales and count the stock</span>
+        </Link>
+        <Link href="/settings" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
+          <span className="text-lg font-semibold">Settings</span>
+          <span className="text-muted-foreground">Opening hours and the closing window</span>
         </Link>
       </nav>
     </main>
