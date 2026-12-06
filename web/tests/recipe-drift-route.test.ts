@@ -43,8 +43,8 @@ beforeAll(async () => {
   const a = w.ownerA.businessId;
   const [pasta, steak, old] = [await dish(a, "Pasta"), await dish(a, "Steak"), await dish(a, "Old dish", false)];
   const [bacon, cheese, beef, salt, oil, egg] = [
-    await ingredient(a, "Bacon"), await ingredient(a, "Cheese"), await ingredient(a, "Beef"),
-    await ingredient(a, "Salt"), await ingredient(a, "Oil"), await ingredient(a, "Egg"),
+    await ingredient(a, "bacon"), await ingredient(a, "cheese"), await ingredient(a, "beef"),
+    await ingredient(a, "salt"), await ingredient(a, "oil"), await ingredient(a, "egg"),
   ];
   await line(a, pasta, bacon, "60", (60 * (1 + (LIMIT + 8) / 100)).toFixed(3)); // limit + 8%: listed
   await line(a, pasta, cheese, "100", String(100 + LIMIT)); // exactly the limit: NOT listed
@@ -73,14 +73,14 @@ describe("GET /api/recipe-drift", () => {
     expect(r.status).toBe(200);
     expect(r.json.limit_percent).toBe(LIMIT);
     expect(r.json.lines.map((l: { dish: string; ingredient: string; over_percent: string }) => [l.dish, l.ingredient, l.over_percent])).toEqual([
-      ["Pasta", "Bacon", (LIMIT + 8).toFixed(1)],
-      ["Steak", "Beef", LIMIT.toFixed(1)], // 10.001% rounds to 10.0 but is still over
+      ["Pasta", "bacon", (LIMIT + 8).toFixed(1)],
+      ["Steak", "beef", LIMIT.toFixed(1)], // 10.001% rounds to 10.0 but is still over
     ]);
   });
 
   it("gives both amounts as exact text", async () => {
     as(w.staffA); // staff may read it too; the home page decides who sees it
-    const beef = (await call(drift.GET, "GET")).json.lines.find((l: { ingredient: string }) => l.ingredient === "Beef");
+    const beef = (await call(drift.GET, "GET")).json.lines.find((l: { ingredient: string }) => l.ingredient === "beef");
     expect(beef).toMatchObject({ unit: "g", manual_qty: "100.000", learned_qty: (100 + LIMIT + 0.001).toFixed(3) });
   });
 

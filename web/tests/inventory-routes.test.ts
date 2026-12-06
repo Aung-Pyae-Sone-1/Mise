@@ -46,6 +46,16 @@ describe("ingredients", () => {
     expect(created).toMatchObject({ unit: "g", cost_per_unit: "0.1000", min_level: "500.000", max_level: "2500.500", active: true });
   });
 
+  it("stores the name in lower case, so capitals cannot make a second copy", async () => {
+    as(w.staffA);
+    const name = `Fresh Basil ${Math.random()}`;
+    const created = await call(ingredients.POST, "POST", {}, { name, unit: "g" });
+    expect(created.json.ingredient.name).toBe(name.toLowerCase());
+    expect((await call(ingredients.POST, "POST", {}, { name: name.toUpperCase(), unit: "g" })).status).toBe(409);
+    const renamed = await call(ingredient.PATCH, "PATCH", { id: String(created.json.ingredient.id) }, { name: `Sweet Basil ${Math.random()}` });
+    expect(renamed.json.ingredient.name).toMatch(/^sweet basil /);
+  });
+
   it("refuses a duplicate name with 409", async () => {
     const first = await newIngredient();
     as(w.staffA);

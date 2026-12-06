@@ -33,7 +33,7 @@ export async function createWorld(label: string): Promise<World> {
   const staffA = await user(a, `staff_a_${stamp}`, "staff");
   const ownerB = await user(b, `owner_b_${stamp}`, "owner");
   const ingredientB = (await pool.query(
-    "INSERT INTO ingredients (business_id, name, unit) VALUES ($1, 'Secret sauce', 'ml') RETURNING id", [b],
+    "INSERT INTO ingredients (business_id, name, unit) VALUES ($1, 'secret sauce', 'ml') RETURNING id", [b],
   )).rows[0].id as number;
   const menuItemB = (await pool.query(
     "INSERT INTO menu_items (business_id, name, price) VALUES ($1, 'Secret dish', 100) RETURNING id", [b],

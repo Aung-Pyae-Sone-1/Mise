@@ -1,12 +1,16 @@
 import { z } from "zod";
 import { decimal, isoDate, name, positive } from "@/lib/validate";
 
+// Ingredient names are stored in lower case (migration 016): "Basil" is saved as
+// "basil", so the same ingredient cannot exist twice with different capitals.
+const ingredientName = name.transform((value) => value.toLowerCase());
+
 // .strict() refuses fields we did not list. Without it someone could send
 // {"business_id": 2} or {"active": false} where we never meant to allow it.
 
 export const ingredientCreate = z
   .object({
-    name,
+    name: ingredientName,
     unit: z.enum(["g", "ml", "pcs"]),
     cost_per_unit: decimal(12, 4).nullable().optional(),
     min_level: decimal(12, 3).nullable().optional(),
@@ -17,7 +21,7 @@ export const ingredientCreate = z
 // The unit cannot change: old batches, counts and recipes are all in the old unit.
 export const ingredientPatch = z
   .object({
-    name,
+    name: ingredientName,
     cost_per_unit: decimal(12, 4).nullable(),
     min_level: decimal(12, 3).nullable(),
     max_level: decimal(12, 3).nullable(),

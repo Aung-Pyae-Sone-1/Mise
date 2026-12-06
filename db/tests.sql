@@ -43,8 +43,8 @@ BEGIN
   INSERT INTO businesses (name) VALUES ('Other Cafe') RETURNING id INTO b2;
   INSERT INTO users (business_id, name, email, username, password_hash, role)
     VALUES (b1, 'Ann', 'ann@test.local', 'ann', 'x', 'owner') RETURNING id INTO usr;
-  INSERT INTO ingredients (business_id, name, unit, cost_per_unit) VALUES (b1, 'Chicken', 'g', 0.0120) RETURNING id INTO i1;
-  INSERT INTO ingredients (business_id, name, unit, cost_per_unit) VALUES (b2, 'Beef', 'g', 0.0300) RETURNING id INTO i2;
+  INSERT INTO ingredients (business_id, name, unit, cost_per_unit) VALUES (b1, 'chicken', 'g', 0.0120) RETURNING id INTO i1;
+  INSERT INTO ingredients (business_id, name, unit, cost_per_unit) VALUES (b2, 'beef', 'g', 0.0300) RETURNING id INTO i2;
   INSERT INTO menu_items (business_id, name, price) VALUES (b1, 'Pho', 120) RETURNING id INTO m1;
   INSERT INTO menu_items (business_id, name, price) VALUES (b2, 'Burger', 150) RETURNING id INTO m2;
   INSERT INTO recipes (menu_item_id, ingredient_id, business_id, manual_qty) VALUES (m1, i1, b1, 150);
@@ -65,18 +65,19 @@ CALL pg_temp.expect_error($l$email differs only by capital letters$l$, '23505', 
 CALL pg_temp.expect_error($l$username differs only by capital letters$l$, '23505', $q$INSERT INTO users (business_id, name, email, username, password_hash, role) VALUES ((SELECT b1 FROM ids), 'Ann5', 'ann5@test.local', 'ANN', 'x', 'staff')$q$);
 CALL pg_temp.expect_error($l$user for a business that does not exist$l$, '23503', $q$INSERT INTO users (business_id, name, email, username, password_hash, role) VALUES (999999999, 'Cy', 'cy@test.local', 'cy', 'x', 'staff')$q$);
 CALL pg_temp.expect_error($l$business with no name$l$, '23502', $q$INSERT INTO businesses (name) VALUES (NULL)$q$);
-CALL pg_temp.expect_error($l$same ingredient name twice in one business$l$, '23505', $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b1 FROM ids), 'Chicken', 'g')$q$);
-CALL pg_temp.expect_error($l$unit 'kg'$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b1 FROM ids), 'Rice', 'kg')$q$);
-CALL pg_temp.expect_error($l$negative ingredient cost$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit, cost_per_unit) VALUES ((SELECT b1 FROM ids), 'Rice', 'g', -1)$q$);
-CALL pg_temp.expect_error($l$min_level greater than max_level$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit, min_level, max_level) VALUES ((SELECT b1 FROM ids), 'Rice', 'g', 500, 100)$q$);
+CALL pg_temp.expect_error($l$same ingredient name twice in one business$l$, '23505', $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b1 FROM ids), 'chicken', 'g')$q$);
+CALL pg_temp.expect_error($l$ingredient name with a capital letter$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b1 FROM ids), 'Rice', 'g')$q$);
+CALL pg_temp.expect_error($l$unit 'kg'$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b1 FROM ids), 'rice', 'kg')$q$);
+CALL pg_temp.expect_error($l$negative ingredient cost$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit, cost_per_unit) VALUES ((SELECT b1 FROM ids), 'rice', 'g', -1)$q$);
+CALL pg_temp.expect_error($l$min_level greater than max_level$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit, min_level, max_level) VALUES ((SELECT b1 FROM ids), 'rice', 'g', 500, 100)$q$);
 CALL pg_temp.expect_error($l$batch remaining more than received$l$, '23514', $q$INSERT INTO ingredient_batches (ingredient_id, qty_received, qty_remaining, received_at) VALUES ((SELECT i1 FROM ids), 100, 200, '2026-11-01')$q$);
 CALL pg_temp.expect_error($l$batch expires before it was received$l$, '23514', $q$INSERT INTO ingredient_batches (ingredient_id, qty_received, qty_remaining, received_at, expires_at) VALUES ((SELECT i1 FROM ids), 100, 100, '2026-11-10', '2026-11-01')$q$);
 CALL pg_temp.expect_error($l$batch received quantity 0$l$, '23514', $q$INSERT INTO ingredient_batches (ingredient_id, qty_received, qty_remaining, received_at) VALUES ((SELECT i1 FROM ids), 0, 0, '2026-11-01')$q$);
 CALL pg_temp.expect_error($l$batch without a received date$l$, '23502', $q$INSERT INTO ingredient_batches (ingredient_id, qty_received, qty_remaining) VALUES ((SELECT i1 FROM ids), 100, 100)$q$);
 CALL pg_temp.expect_error($l$negative menu price$l$, '23514', $q$INSERT INTO menu_items (business_id, name, price) VALUES ((SELECT b1 FROM ids), 'Free lunch', -5)$q$);
 CALL pg_temp.expect_error($l$same ingredient twice in one recipe$l$, '23505', $q$INSERT INTO recipes (menu_item_id, ingredient_id, business_id, manual_qty) VALUES ((SELECT m1 FROM ids), (SELECT i1 FROM ids), (SELECT b1 FROM ids), 10)$q$);
-CALL pg_temp.expect_error($l$recipe quantity 0$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b1 FROM ids), 'Salt', 'g'); INSERT INTO recipes (menu_item_id, ingredient_id, business_id, manual_qty) VALUES ((SELECT m1 FROM ids), (SELECT id FROM ingredients WHERE name = 'Salt'), (SELECT b1 FROM ids), 0)$q$);
-CALL pg_temp.expect_error($l$recipe with no quantity at all$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b1 FROM ids), 'Pepper', 'g'); INSERT INTO recipes (menu_item_id, ingredient_id, business_id) VALUES ((SELECT m1 FROM ids), (SELECT id FROM ingredients WHERE name = 'Pepper'), (SELECT b1 FROM ids))$q$);
+CALL pg_temp.expect_error($l$recipe quantity 0$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b1 FROM ids), 'salt', 'g'); INSERT INTO recipes (menu_item_id, ingredient_id, business_id, manual_qty) VALUES ((SELECT m1 FROM ids), (SELECT id FROM ingredients WHERE name = 'salt'), (SELECT b1 FROM ids), 0)$q$);
+CALL pg_temp.expect_error($l$recipe with no quantity at all$l$, '23514', $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b1 FROM ids), 'pepper', 'g'); INSERT INTO recipes (menu_item_id, ingredient_id, business_id) VALUES ((SELECT m1 FROM ids), (SELECT id FROM ingredients WHERE name = 'pepper'), (SELECT b1 FROM ids))$q$);
 CALL pg_temp.expect_error($l$recipe joining another business's ingredient$l$, '23503', $q$INSERT INTO recipes (menu_item_id, ingredient_id, business_id, manual_qty) VALUES ((SELECT m1 FROM ids), (SELECT i2 FROM ids), (SELECT b1 FROM ids), 10)$q$);
 CALL pg_temp.expect_error($l$recipe joining another business's menu item$l$, '23503', $q$INSERT INTO recipes (menu_item_id, ingredient_id, business_id, manual_qty) VALUES ((SELECT m2 FROM ids), (SELECT i1 FROM ids), (SELECT b1 FROM ids), 10)$q$);
 CALL pg_temp.expect_error($l$upload ends before it starts$l$, '23514', $q$INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end) VALUES ((SELECT b1 FROM ids), (SELECT usr FROM ids), 'bad.csv', '2026-11-05', '2026-11-01')$q$);
@@ -109,7 +110,7 @@ CALL pg_temp.expect_error($l$opening time with seconds$l$, '23514', $q$UPDATE bu
 CALL pg_temp.expect_ok($l$a discard that removes stock is accepted$l$, $q$INSERT INTO stock_adjustments (ingredient_id, qty_change, reason, adjusted_on) VALUES ((SELECT i1 FROM ids), -10, 'discard', '2026-11-01')$q$);
 CALL pg_temp.expect_ok($l$a correction that adds stock is accepted$l$, $q$INSERT INTO stock_adjustments (ingredient_id, qty_change, reason, adjusted_on) VALUES ((SELECT i1 FROM ids), 25, 'correction', '2026-11-01')$q$);
 CALL pg_temp.expect_ok($l$a sale in its own business is accepted$l$, $q$INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price) VALUES ((SELECT b2 FROM ids), (SELECT m2 FROM ids), (SELECT up2 FROM ids), '2026-11-01', 2, 150)$q$);
-CALL pg_temp.expect_ok($l$the same name in another business is accepted$l$, $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b2 FROM ids), 'Chicken', 'g')$q$);
+CALL pg_temp.expect_ok($l$the same name in another business is accepted$l$, $q$INSERT INTO ingredients (business_id, name, unit) VALUES ((SELECT b2 FROM ids), 'chicken', 'g')$q$);
 CALL pg_temp.expect_ok($l$a failed login is recorded$l$, $q$INSERT INTO login_failures (login, failures, last_failed_at) VALUES ('ann', 1, now())$q$);
 CALL pg_temp.expect_ok($l$closing after midnight is accepted$l$, $q$UPDATE businesses SET opens_at = '17:00', closes_at = '01:00', closing_window_minutes = 60 WHERE id = (SELECT b2 FROM ids)$q$);
 CALL pg_temp.expect_error($l$two failure rows for the same login$l$, '23505', $q$INSERT INTO login_failures (login, failures, last_failed_at) VALUES ('ann', 2, now())$q$);

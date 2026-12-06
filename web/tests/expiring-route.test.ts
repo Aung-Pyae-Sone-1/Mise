@@ -38,18 +38,18 @@ beforeAll(async () => {
   today = await currentBusinessDay(w.ownerA.businessId);
   const a = w.ownerA.businessId;
 
-  const cream = await ingredient(a, "Cream");
+  const cream = await ingredient(a, "cream");
   await batch(cream, -1); // expired yesterday: gone, not listed
   await batch(cream, 0); // expires today: still usable, listed with 0 days
   await batch(cream, 8); // more than a week away: not listed
-  const basil = await ingredient(a, "Basil");
+  const basil = await ingredient(a, "basil");
   await batch(basil, 2, "120.5");
   await batch(basil, 7); // exactly a week: listed
   await batch(basil, 1, "0", "300"); // used up: not listed
   await batch(basil, null); // no expiry date: not listed
-  const apples = await ingredient(a, "Apples");
+  const apples = await ingredient(a, "apples");
   await batch(apples, 2); // same day as basil: sorted by name
-  const old = await ingredient(a, "Old item", false);
+  const old = await ingredient(a, "old item", false);
   await batch(old, 1); // ingredient switched off: not listed
 
   await batch(w.ingredientB, 1); // another business: never listed for A
@@ -71,17 +71,17 @@ describe("GET /api/expiring", () => {
     expect(r.status).toBe(200);
     expect(r.json.business_day).toBe(today);
     expect(r.json.batches.map((b: { name: string; days_left: number }) => [b.name, b.days_left])).toEqual([
-      ["Cream", 0],
-      ["Apples", 2],
-      ["Basil", 2],
-      ["Basil", 7],
+      ["cream", 0],
+      ["apples", 2],
+      ["basil", 2],
+      ["basil", 7],
     ]);
   });
 
   it("keeps quantities as exact text and gives the expiry date", async () => {
     as(w.ownerA);
     const basil = (await call(expiring.GET, "GET")).json.batches.find(
-      (b: { name: string; days_left: number }) => b.name === "Basil" && b.days_left === 2,
+      (b: { name: string; days_left: number }) => b.name === "basil" && b.days_left === 2,
     );
     expect(basil).toMatchObject({ unit: "g", qty_remaining: "120.500" });
     expect(basil.expires_at).toMatch(/^\d{4}-\d{2}-\d{2}$/);
