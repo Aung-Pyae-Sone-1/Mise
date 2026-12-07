@@ -4,13 +4,18 @@ import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/page-guard";
+import { can } from "@/lib/auth/permissions";
 import { capitalise, formatBaht } from "@/lib/format";
+import { parsePeriodDays } from "@/lib/period";
 import { currentBusinessDay } from "@/lib/queries/business";
+import { getDishPeriod, getMenuItemCost } from "@/lib/queries/costs";
 import { listIngredients } from "@/lib/queries/ingredients";
 import { getMenuItem, getRecipe, OVER_RECIPE_LIMIT_PERCENT } from "@/lib/queries/menu";
+import { reportPeriod } from "@/lib/queries/periods";
 import { getUnitChoice } from "@/lib/unit-choice";
 import { formatQuantity, toChosenAmount, unitLabel } from "@/lib/units";
 import { AddRecipeLine } from "./_components/add-recipe-line";
+import { CostCard } from "./_components/cost-card";
 import { DishForm } from "./_components/dish-form";
 import { RecipeLineActions } from "./_components/recipe-line-actions";
 import { RunLearning } from "./_components/run-learning";
@@ -20,7 +25,7 @@ export const instant = false;
 
 // /menu/[id]: one dish. Its recipe per serving next to what the kitchen really
 // uses (learned from stock and sales). The owner edits it; staff read it.
-export default async function DishPage({ params }: PageProps<"/menu/[id]">) {
+export default async function DishPage({ params, searchParams }: PageProps<"/menu/[id]">) {
   const user = await requirePageUser("viewDashboard");
   const isOwner = user.role === "owner";
   const { id: raw } = await params;
@@ -40,6 +45,15 @@ export default async function DishPage({ params }: PageProps<"/menu/[id]">) {
         .map((i) => ({ id: i.id, name: capitalise(i.name), unit: i.unit }))
     : [];
   const overLines = recipe.filter((l) => l.over_recipe);
+
+  // Cost and margin: money reports are for the owner only (viewReports).
+  // Staff never get these numbers, because they are never even read for them.
+  const days = parsePeriodDays((await searchParams).days);
+  const showMoney = can(user.role, "viewReports");
+  const [cost, period] = showMoney
+    ? await Promise.all([getMenuItemCost(user.businessId, id), reportPeriod(user.businessId, days)])
+    : [null, null];
+  const sold = period ? await getDishPeriod(user.businessId, id, period) : null;
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-6 py-8">
@@ -68,6 +82,18 @@ export default async function DishPage({ params }: PageProps<"/menu/[id]">) {
             </span>
           ))}
         </div>
+      )}
+
+      {cost && (
+        <CostCard
+          dishId={id}
+          cost={cost}
+          anyLearned={recipe.some((l) => l.learned_qty !== null)}
+          days={days}
+          period={period}
+          sold={sold}
+          units={units}
+        />
       )}
 
       <div className="flex flex-wrap items-start gap-6">

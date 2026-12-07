@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePageUser } from "@/lib/auth/page-guard";
+import { can } from "@/lib/auth/permissions";
 import { capitalise, formatBaht } from "@/lib/format";
+import { listMenuCosts, type MenuItemCost } from "@/lib/queries/costs";
 import { listMenuItems, listOverRecipe, OVER_RECIPE_LIMIT_PERCENT, recipeLineCounts } from "@/lib/queries/menu";
 import { AddDishForm } from "./_components/add-dish-form";
 
@@ -9,14 +11,17 @@ export const metadata: Metadata = { title: "Menu" };
 export const instant = false;
 
 // /menu: every dish with its price, and a mark on dishes that really use more
-// than their recipe. Owner and staff can view; only the owner sees "Add dish".
+// than their recipe. Owner and staff can view; only the owner sees "Add dish"
+// and the margin column (money reports are owner only: viewReports).
 export default async function MenuPage() {
   const user = await requirePageUser("viewDashboard");
   const isOwner = user.role === "owner";
-  const [dishes, counts, over] = await Promise.all([
+  const showMargin = can(user.role, "viewReports");
+  const [dishes, counts, over, costs] = await Promise.all([
     listMenuItems(user.businessId),
     recipeLineCounts(user.businessId),
     listOverRecipe(user.businessId),
+    showMargin ? listMenuCosts(user.businessId) : Promise.resolve(new Map<number, MenuItemCost>()),
   ]);
 
   // dish id -> "pancetta +18.0%" lines, from the same query as the home page
@@ -47,6 +52,7 @@ export default async function MenuPage() {
             <tr className="border-b text-sm text-muted-foreground">
               <th scope="col" className="px-5 py-3 font-medium">Dish</th>
               <th scope="col" className="px-5 py-3 text-right font-medium">Price</th>
+              {showMargin && <th scope="col" className="px-5 py-3 text-right font-medium">Margin</th>}
               <th scope="col" className="px-5 py-3 text-right font-medium">Ingredients</th>
               <th scope="col" className="px-5 py-3 font-medium">Recipe check</th>
             </tr>
@@ -62,6 +68,7 @@ export default async function MenuPage() {
                     </Link>
                   </td>
                   <td className="px-5 py-3 text-right tabular-nums">{formatBaht(d.price)}</td>
+                  {showMargin && <td className="px-5 py-3 text-right tabular-nums">{marginText(costs.get(d.id))}</td>}
                   <td className="px-5 py-3 text-right text-muted-foreground tabular-nums">{counts.get(d.id)?.manual ?? 0}</td>
                   <td className="px-5 py-3">
                     {lines ? (
@@ -81,6 +88,7 @@ export default async function MenuPage() {
       </div>
       <p className="text-sm text-muted-foreground">
         “Uses more” means recipe learning found more than {OVER_RECIPE_LIMIT_PERCENT}% above the recipe for that ingredient.
+        {showMargin && " Margin = price − the real cost of one serving (details on each dish)."}
       </p>
 
       {offMenu.length > 0 && (
@@ -98,5 +106,17 @@ export default async function MenuPage() {
         </section>
       )}
     </main>
+  );
+}
+
+// "฿353 (88.3%)", or why there is no margin to show.
+function marginText(cost: MenuItemCost | undefined) {
+  if (!cost || cost.recipe_lines === 0) return <span className="text-muted-foreground">No recipe</span>;
+  if (cost.margin === null) return <span className="text-muted-foreground">Cost unknown</span>;
+  return (
+    <>
+      {formatBaht(cost.margin)}
+      {cost.margin_percent !== null && <span className="text-muted-foreground"> ({cost.margin_percent}%)</span>}
+    </>
   );
 }
