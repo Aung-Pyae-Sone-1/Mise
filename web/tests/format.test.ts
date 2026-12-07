@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { formatBaht, formatBusinessDay, formatClockTime, formatDayAndTime, formatExpiresIn, formatShortDate } from "../lib/format";
+import {
+  formatBaht, formatBusinessDay, formatClockTime, formatDayAndTime, formatExpiresIn, formatShortDate, formatSignedBaht, withSign,
+} from "../lib/format";
 
 describe("formatBusinessDay", () => {
   it("writes the day out in full", () => {
@@ -54,5 +56,25 @@ describe("formatBaht", () => {
 
   it("refuses text that is not money", () => {
     expect(() => formatBaht("12 baht")).toThrow();
+  });
+});
+
+describe("withSign and formatSignedBaht", () => {
+  it("puts a plus in front of positive amounts only", () => {
+    expect(withSign("30 g")).toBe("+30 g");
+    expect(withSign("0.180 kg")).toBe("+0.180 kg"); // small, but not zero
+    expect(withSign("1,250 ml")).toBe("+1,250 ml");
+    expect(withSign("4.3%")).toBe("+4.3%");
+    expect(withSign("-0.2%")).toBe("-0.2%");
+    expect(withSign("0 g")).toBe("0 g");
+    expect(withSign("0.0%")).toBe("0.0%");
+  });
+
+  it("does the same for baht", () => {
+    expect(formatSignedBaht("21784.40")).toBe("+฿21,784.40");
+    expect(formatSignedBaht("-75.00")).toBe("-฿75");
+    expect(formatSignedBaht("0.00")).toBe("฿0");
+    expect(formatSignedBaht("0")).toBe("฿0");
+    expect(formatSignedBaht("0.01")).toBe("+฿0.01");
   });
 });

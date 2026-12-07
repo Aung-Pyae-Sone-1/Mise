@@ -80,3 +80,20 @@ export function formatBaht(amount: string): string {
   const withCommas = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return `${sign}฿${withCommas}${satang === "00" ? "" : `.${satang}`}`;
 }
+
+// A plus sign in front of a positive amount, so a raw difference is never read
+// the wrong way round: "30 g" -> "+30 g", "4.3%" -> "+4.3%", "-0.2%" stays,
+// and zero ("0 g", "0.0%") gets no sign. Works on the text, like formatBaht().
+export function withSign(text: string): string {
+  if (text.startsWith("-")) return text;
+  const number = /^[\d,.]+/.exec(text)?.[0];
+  if (number === undefined) throw new Error(`Not a number: ${text}`);
+  return /^[0,.]+$/.test(number) ? text : `+${text}`;
+}
+
+// The same for money: "21784.40" -> "+฿21,784.40", "-75.00" -> "-฿75", "0" -> "฿0".
+export function formatSignedBaht(amount: string): string {
+  const text = formatBaht(amount);
+  if (text.startsWith("-")) return text;
+  return /^-?[0.]+$/.test(amount.trim()) ? text : `+${text}`;
+}

@@ -82,6 +82,13 @@ describe("requirePageUser", () => {
     expect(await redirectOf(() => requirePageUser("editSettings"))).toBeNull();
   });
 
+  it("keeps staff out of the money reports (/reports uses viewReports)", async () => {
+    as(w.staffA);
+    expect(await redirectOf(() => requirePageUser("viewReports"))).toBe("/");
+    as(w.ownerA);
+    expect(await redirectOf(() => requirePageUser("viewReports"))).toBeNull();
+  });
+
   it("sends a disabled user to 'logged out' at once, even with a valid cookie", async () => {
     as(w.staffA);
     await pool.query("UPDATE users SET active = false WHERE id = $1", [w.staffA.id]);
