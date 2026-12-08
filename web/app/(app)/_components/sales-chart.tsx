@@ -33,7 +33,7 @@ export function SalesChart({ bars }: { bars: SalesBar[] }) {
           labelStyle={{ color: "var(--popover-foreground)", fontWeight: 600 }}
           itemStyle={{ color: "var(--popover-foreground)" }}
         />
-        <Bar dataKey="sales" fill="var(--chart-1)" radius={[4, 4, 0, 0]} maxBarSize={24} />
+        <Bar dataKey="sales" fill="var(--chart-3)" radius={[4, 4, 0, 0]} maxBarSize={24} />
       </BarChart>
     </figure>
   );

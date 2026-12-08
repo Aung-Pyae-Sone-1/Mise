@@ -2,14 +2,14 @@
 
 The API of the Next.js app in `web/`: route handlers under `web/app/api/`, with all SQL in `web/lib/queries/`.
 
-Built in Phase 3 and extended in Phase 4 (two routes for the pages, two fixes), on the database from [db.md](db.md) and the ML service from [ml.md](ml.md). Setup is in the [README](../README.md#4-web-app).
+Built in Phase 3, extended in Phase 4 (two routes for the pages, two fixes) and Phase 5 (report queries, no new routes), on the database from [db.md](db.md) and the ML service from [ml.md](ml.md). Setup is in the [README](../README.md#4-web-app).
 
 ## Code layout
 
 | Path | Contents |
 |---|---|
 | `lib/db.ts` | One `pg` connection pool and `withTransaction()` |
-| `lib/queries/` | Typed query functions, one file per table group. Route handlers never build SQL |
+| `lib/queries/` | Typed query functions, one file per table group. Route handlers never build SQL. Phase 5 added `periods.ts`, `costs.ts`, `waste.ts` and `sales.ts` for the reports |
 | `lib/auth/` | Login check, wrong-password limit, permissions table, `requireUser()` |
 | `lib/validate.ts`, `lib/schemas.ts` | Request body size limits and Zod schemas |
 | `lib/csv.ts`, `lib/sales-csv.ts` | CSV parser and sales file checks |
@@ -54,7 +54,8 @@ The permissions table lives in one file, `lib/auth/permissions.ts`:
 | `deleteUpload`: delete or replace an upload | Yes | No |
 | `editMenu`: menu items, recipes, recipe learning | Yes | No |
 | `editSettings`: opening hours and closing window | Yes | No |
-| `viewReports`, `manageTeam` (no routes yet) | Yes | No |
+| `viewReports`: cost, margin, waste and sales (pages only, see [Reports](#reports)) | Yes | No |
+| `manageTeam` (no routes yet) | Yes | No |
 
 ## Request checks
 
@@ -132,11 +133,50 @@ Format: `date, item_name, quantity`, optional `price`, columns in any order. The
 
 `POST /api/recipes/learn` (owner only) sends the daily usage view and daily sales to the ML service, keeps learned values that pass the 5% noise cutoff, and saves them in one transaction. Details and results are in [ml.md](ml.md#used-by-the-web-app).
 
+## Reports
+
+Added in Phase 5 for the money pages: cost and margin per dish, the waste report and the owner's dashboard. The pages are in [frontend.md](frontend.md#reports-and-dashboard).
+
+**No new API routes.** Phase 5 only reads, and pages read through the query functions on the server, so a route would be code with no caller. The pages check `viewReports` themselves (owner only), and the queries have their own tests.
+
+**Periods** (`periods.ts`): the last 7 or 28 days, **ending on the last day with uploaded sales**. Sales arrive once a day at closing, so a period ending "today" would show a fake drop every afternoon. `?days=` accepts only 7 or 28 (`lib/period.ts`).
+
+**Cost and margin per dish** (`costs.ts`) read the view `v_menu_item_cost` ([db.md](db.md#cost-per-dish-view-migration-017)). For one dish in a period it also gives:
+- servings sold and sales (quantity × the price on the day of the sale);
+- **over-use in baht**: servings × (real cost − recipe cost), negative when the kitchen uses less;
+- the ingredients used, estimated as servings × the real amount, in whole g, ml or pcs.
+
+**Waste report** (`waste.ts`): one SQL statement in named steps (CTEs). Two categories, never added together:
+
+| Category | Rule |
+|---|---|
+| **Waste** | Stock thrown away (`discard`, mostly expired) + stock lost (`loss`) in the period. Recorded facts |
+| **Over-use** | Actual use (`v_daily_usage`) − expected use (servings × typed-in recipe). Raw numbers with their sign; the total is net |
+
+- Expected use counts **only the days that have a usage row** (a count on that day and the day before), so a day without a count never looks like the kitchen used less.
+- `correction` adjustments are never added: a count lower than the records already shows up as higher actual use.
+- Baht = quantity × the ingredient's current cost per unit. An ingredient without a cost is named, shown in quantities, and left out of the baht totals.
+- The totals come from window functions (`sum() OVER ()`) over the same rounded numbers the rows show, so the rows always add up to the total.
+
+On the committed demo data (all 55 usable days): waste ฿7,141.92 (minced beef ฿5,076.92, parmesan ฿1,190, mascarpone ฿875) and net over-use +฿32,539.33, mostly ribeye beef +6.9%, pancetta +20.2% and minced beef +14.5%. Every other ingredient is between −0.4% and +0.6%.
+
+**Sales** (`sales.ts`), all as sales revenue = quantity × the price on the day of the sale:
+
+| Function | What it gives | SQL |
+|---|---|---|
+| `salesSummary()` | The last 7 days against the 7 days before, with the change in % | `generate_series` for the two periods, `lag()` to compare them |
+| `dailySales()` | Sales per day, 0 for days without sales | `generate_series` of days, `LEFT JOIN` |
+| `weeklyDishSales()` | Sales per dish per week, Monday to Sunday: this week (so far) and the 4 before, with a total per week | `date_trunc('week')`, `sum() OVER (PARTITION BY week)`, sorted by the latest week |
+
+Every dish on the menu is listed, even with no sales; a dish taken off the menu only if it sold in those weeks.
+
+Each rule above was checked by breaking it on purpose and watching a test fail. Where a rule has two guards (other businesses' rows, corrections), both guards were removed together.
+
 ## Tests
 
 ```
 cd web
-npm test              # 314 tests (backend and frontend together)
+npm test              # 345 tests (backend and frontend together)
 npm run typecheck
 npm run lint
 ```
