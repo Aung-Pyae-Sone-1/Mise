@@ -83,9 +83,11 @@
   --warning-soft: oklch(0.987 0.022 95.3); /* notice boxes */
   --warning-foreground: oklch(0.414 0.112 45.9); /* amber-brown text */
   --warning-border: oklch(0.879 0.169 91.6);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
+  /* Chart series, in this fixed order. Checked with the data-viz palette check
+     (colour-blind separation, lightness, contrast) on the card colour of each mode. */
+  --chart-1: #257de0; /* blue: thrown away */
+  --chart-2: #f47230; /* orange: lost. Under 3:1 on white, so every chart has a table */
+  --chart-3: #2f8a5f; /* green: sales. The basil green, a little brighter so bars do not read grey */
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
@@ -128,9 +130,9 @@
   --warning-soft: oklch(0.27 0.045 75); /* #33230A */
   --warning-foreground: oklch(0.90 0.11 90); /* #FADB86 */
   --warning-border: oklch(0.47 0.09 75);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
+  --chart-1: #338ced; /* the same blue, stepped for the dark card */
+  --chart-2: #e76624; /* the same orange, stepped for the dark card */
+  --chart-3: #59b387; /* green: sales (the dark-mode basil green) */
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --sidebar: oklch(0.215 0.012 163);

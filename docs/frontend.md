@@ -1,6 +1,6 @@
 # Frontend (web pages)
 
-The pages of the Next.js app in `web/`. Built in Phase 4, on the API from [backend.md](backend.md). Setup is in the [README](../README.md#4-web-app).
+The pages of the Next.js app in `web/`. Built in Phase 4 and extended in Phase 5 (the money pages), on the API from [backend.md](backend.md). Setup is in the [README](../README.md#4-web-app).
 
 Desktop first. Layouts use flex, grid and percentages with no fixed page widths, so phone layouts need small changes later, not a rewrite.
 
@@ -12,6 +12,7 @@ Desktop first. Layouts use flex, grid and percentages with no fixed page widths,
 | Components | shadcn/ui (base-nova style, on Base UI): button, card, input, label, badge, alert |
 | Styles | Tailwind CSS v4, Mise colours as theme roles in `app/globals.css` |
 | Font | IBM Plex Sans |
+| Charts | Recharts 3 (`recharts` and `react-is`, pinned; `react-is` must match the React version) |
 
 ## Pages
 
@@ -20,20 +21,21 @@ Desktop first. Layouts use flex, grid and percentages with no fixed page widths,
 | About | `/about` | Everyone, no login | The problem, how it works in 3 steps, what it found in the demo bistro, tech stack, "Try the demo" |
 | Login | `/login` | Everyone | Username and password, the demo accounts. One message for every failure |
 | Logged out | `/logged-out` | Everyone | "You have been logged out", with a link to log in |
-| Home | `/` | Owner, staff | Greeting and business day, the closing card during the window, "Needs attention" alerts, big buttons to each part |
-| Menu | `/menu` | Both (edit: owner) | Dishes with price, ingredient count and a recipe check; dishes taken off the menu; add a dish |
-| Dish | `/menu/[id]` | Both (edit: owner) | Recipe table (recipe, learned, difference), banner for lines more than 10% over the recipe, edit/add/remove lines, dish details, "Run recipe learning" |
+| Home | `/` | Owner, staff | Greeting and business day, the closing card during the window, "Needs attention" alerts, big buttons to each part. Owner only: the dashboard (below) |
+| Menu | `/menu` | Both (edit: owner) | Dishes with price, ingredient count and a recipe check; dishes taken off the menu; add a dish. Owner only: a margin column |
+| Dish | `/menu/[id]` | Both (edit: owner) | Recipe table (recipe, learned, difference), banner for lines more than 10% over the recipe, edit/add/remove lines, dish details, "Run recipe learning". Owner only: the cost and margin card |
 | Inventory | `/inventory` | Both | 7-day expiry list, search, "low stock" and "expiring soon" filters, the ingredient table, add an ingredient |
 | Ingredient | `/inventory/[id]` | Both | Batches, add a delivery, record a discard or loss, edit details, history of counts and adjustments |
 | Daily closing | `/closing` | Both | Tab 1: upload sales (preview, problems, name matching, overlap warning, import) |
 | Count stock | `/closing/count` | Both | Tab 2: every ingredient with an input; corrections or a refusal shown per row |
 | Past uploads | `/closing/uploads` | Both (replace and delete: owner) | Earlier uploads; sales in baht for the owner only |
 | Settings | `/settings` | Both (hours: owner) | Appearance (light, dark, same as this device) and opening hours |
+| Waste report | `/reports` | Owner | Waste (thrown away and lost) and over-use, last 7 or 28 days |
 
 The three closing pages share one header: the business day, the closing window, a two-job checklist (the same as the home card) and the tabs.
 
 On every logged-in page:
-- **Top bar:** Mise (home), Menu, Inventory, Closing, Settings, About; the g/kg switch; the user's name, role and Log out.
+- **Top bar:** Mise (home), Menu, Inventory, Closing, Reports (owner only), Settings, About; the g/kg switch; the user's name, role and Log out.
 - **Closing reminder:** see below.
 
 ## How a page works
@@ -80,6 +82,36 @@ On every logged-in page:
 
 **Past uploads.** The owner can replace a file (same screen as the upload; the upload keeps its id) or delete it after a confirmation.
 
+## Reports and dashboard
+
+Added in Phase 5. All of it is **owner only**: each page or part checks `can(role, "viewReports")` before it reads anything, so staff never receive these numbers, not even hidden. `/reports` sends staff to the home page. The queries and their rules are in [backend.md](backend.md#reports).
+
+**Periods.** A "Last 7 days / Last 28 days" switch (`components/period-switch.tsx`) made of plain links (`?days=28`), so the server builds the page and no JavaScript is needed. Every period ends on the last day with uploaded sales, and the page says which day.
+
+**Dish page: Cost and margin.** One serving: price, recipe cost, real cost, margin. The chosen period: servings sold, sales, over-use in words ("฿623.28 more than the recipe"), and the ingredients used (estimated). If an ingredient has no cost per unit, the card names it instead of showing a cost that is too low.
+
+**Menu list.** A margin column, for example "฿345.45 (82.3%)", or "No recipe" or "Cost unknown".
+
+**Waste report (`/reports`).** Two sections with their own totals, never added together:
+- **Waste**: a chart and a table per ingredient (thrown away, lost, baht), biggest first.
+- **Over-use**: expected, actual, difference, %, baht and days counted per ingredient, with plus signs kept, and a net total. "Days counted 6 of 7" shows when a count is missing.
+
+**Home: the owner's dashboard.** Under the existing home content:
+- tiles for sales of the last 7 days (with the change against the 7 days before), waste and net over-use; the last two open the waste report;
+- a chart of sales per day for the last 28 days;
+- sales per dish per week: Monday to Sunday, this week marked "so far, N days", the 4 weeks before it, a total row, sorted by the latest week. Dishes taken off the menu are marked.
+
+**Charts.** Two Recharts charts, the only parts of these pages that run in the browser (for the hover details):
+
+| Chart | Colours |
+|---|---|
+| Waste per ingredient (`reports/_components/waste-chart.tsx`) | Stacked bars: `--chart-1` blue (thrown away), `--chart-2` orange (lost), a legend and hover box in the table's order |
+| Sales per day (`_components/sales-chart.tsx`) | One series, `--chart-3` green, no legend (the heading names it) |
+
+- The colours were checked with a palette check (lightness, colour-blind separation, contrast on the card colour) in light and dark mode; each mode has its own step.
+- The orange is under 3:1 on white, so every chart has a table with the exact numbers.
+- Text in the legend and hover box uses the text colours; only the small marks are coloured.
+
 ## Closing reminder
 
 `components/closing-reminder.tsx`, in the `(app)` layout, asks `GET /api/closing-status` when a page opens, once a minute, and when the tab comes back into view. It doesn't ask while the tab is hidden.
@@ -104,7 +136,7 @@ On every logged-in page:
 
 ```
 cd web
-npm test              # 314 tests (backend and frontend together)
+npm test              # 345 tests (backend and frontend together)
 npm run typecheck
 npm run lint
 ```
@@ -123,6 +155,15 @@ Phase 4 added tests for the logic behind the pages:
 | `closing-reminder.test.ts` | When the popup and banner show, and where they stay quiet |
 | `theme.test.ts` | The head script, run in a pretend browser |
 
+Phase 5 added:
+
+| File | What it checks |
+|---|---|
+| `menu-cost.test.ts` | The cost view (recipe and real cost, missing costs, no recipe, price 0), the report period, one dish in a period |
+| `waste-report.test.ts` | Waste and over-use on a hand-made history: only counted days, no corrections, no cost, totals, other businesses |
+| `sales-dashboard.test.ts` | Last 7 days vs the 7 before, sales per day with 0 days, Monday weeks, which dishes are listed and their order |
+| `format.test.ts`, `page-guard.test.ts` | Plus signs on differences; staff kept out of `viewReports` pages |
+
 Each new test was checked by breaking the code on purpose and watching it fail.
 
 Pages themselves are checked by hand, in a browser, as owner and as staff, in light and dark mode: every form, every refusal (for example a staff delete answered 403), and the closing reminder appearing by itself when the window opens.
@@ -135,3 +176,5 @@ Pages themselves are checked by hand, in a browser, as owner and as staff, in li
 - **Reminder needs an open app.** The reminder only works while the app is open in a browser; there are no push notifications.
 - **Per-browser settings.** The g/kg and light/dark choices are per browser, not per account.
 - **Time boxes.** The Settings time boxes show 12- or 24-hour time depending on the browser; the saved value is always 24-hour.
+- **A short newest week.** The weekly sales table is sorted by the newest week, which can be very short: on a Monday it holds one day of sales.
+- **Today's costs for past waste.** Waste and over-use are valued at the ingredient's current cost per unit, not the price paid for that delivery.

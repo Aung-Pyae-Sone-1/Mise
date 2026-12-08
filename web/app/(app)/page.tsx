@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/page-guard";
+import { can } from "@/lib/auth/permissions";
 import { capitalise, formatBusinessDay, formatClockTime, formatExpiresIn } from "@/lib/format";
 import { expiryLevel, isBelowMinimum } from "@/lib/levels";
 import { listExpiringBatches } from "@/lib/queries/batches";
@@ -10,10 +11,12 @@ import { listIngredients } from "@/lib/queries/ingredients";
 import { listOverRecipe, OVER_RECIPE_LIMIT_PERCENT } from "@/lib/queries/menu";
 import { getUnitChoice } from "@/lib/unit-choice";
 import { formatQuantity } from "@/lib/units";
+import { OwnerDashboard } from "./_components/owner-dashboard";
 
 // Home page "/": what needs doing today. Everyone lands here after login.
 // It reads with the same query functions the API routes use, on the server, so
 // no data is fetched by the browser and the role check above covers it all.
+// Under it, the owner's dashboard (sales, waste, sales per dish per week).
 export const instant = false;
 
 export default async function HomePage() {
@@ -137,6 +140,9 @@ export default async function HomePage() {
           <span className="text-muted-foreground">Light or dark colours, opening hours</span>
         </Link>
       </nav>
+
+      {/* Money is for the owner only: staff never get these numbers, not even hidden. */}
+      {can(user.role, "viewReports") && <OwnerDashboard businessId={user.businessId} />}
     </main>
   );
 }

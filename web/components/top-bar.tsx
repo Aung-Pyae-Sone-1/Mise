@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { LogOutButton } from "@/components/log-out-button";
 import { NavLinks } from "@/components/nav-links";
 import { UnitSwitch } from "@/components/unit-switch";
+import { can } from "@/lib/auth/permissions";
 import type { ActiveUser } from "@/lib/queries/users";
 import type { UnitChoice } from "@/lib/units";
 
@@ -15,7 +16,7 @@ export function TopBar({ user, units }: { user: ActiveUser; units: UnitChoice })
         <Link href="/" className="mr-3 py-2 text-xl font-bold tracking-wide text-bar-foreground">
           Mise
         </Link>
-        <NavLinks />
+        <NavLinks showReports={can(user.role, "viewReports")} />
         <Link href="/about" className="inline-flex min-h-11 items-center rounded-md px-3 text-[15px] text-bar-foreground/75 hover:text-bar-foreground">
           About
         </Link>

@@ -2,7 +2,7 @@
 
 PostgreSQL 16 with hand-written SQL migrations. There is no ORM: the web app uses the `pg` driver with parameterised queries only.
 
-Built in Phase 1 (migrations `001`–`011`). Phase 3 added `012`–`015` for the backend, and Phase 4 added `016`.
+Built in Phase 1 (migrations `001`–`011`). Phase 3 added `012`–`015` for the backend, Phase 4 added `016`, and Phase 5 added `017`.
 
 Setup is in the [README](../README.md#1-database).
 
@@ -35,6 +35,7 @@ An applied migration is never edited; a change gets a new numbered file.
 | `014_business_hours` | Opening hours, closing window, `business_day()` functions | 3 |
 | `015_daily_usage_view` | View `v_daily_usage` | 3 |
 | `016_ingredient_names_lowercase` | Ingredient names in lower case, so "Basil" and "basil" cannot be two ingredients. It stops with a message if two names of one business differ only in capitals | 4 |
+| `017_menu_item_cost_view` | View `v_menu_item_cost`: cost and margin of one serving of each dish | 5 |
 
 ## Tables
 
@@ -89,6 +90,26 @@ actual_use = yesterday's count + deliveries + discards and losses (negative) −
 On the demo data it returns the same 825 rows as the notebook's usage table, with identical values.
 
 Known limits: a real bookkeeping mistake looks like cooking, and a delivery or discard entered after that day's count is still counted for that day.
+
+## Cost per dish view (migration 017)
+
+`v_menu_item_cost` gives the cost and margin of one serving of each dish:
+
+```
+recipe cost = sum of (typed-in amount            × cost per unit)
+real cost   = sum of (learned amount, else typed × cost per unit)
+margin      = menu price − real cost
+```
+
+- **Real cost** uses what recipe learning found the kitchen really uses, and the typed-in amount where it found nothing.
+- If **any** ingredient of the dish has no cost per unit, both costs and the margin are empty and that ingredient is named in `missing_cost`. A total that quietly skipped an ingredient would make the dish look cheaper than it is.
+- A dish with no recipe lines has no costs.
+- Money is rounded to satang only at the end, so rounding never adds up.
+- It is a view because it has no date range: the menu list and the dish page read the same numbers.
+
+Known limit: an ingredient that a dish stopped using still counts at its typed-in amount until the owner removes it from the recipe.
+
+The report queries that take a period (waste, sales) are not views but query functions with parameters; see [backend.md](backend.md#reports).
 
 ## Constraint tests
 
