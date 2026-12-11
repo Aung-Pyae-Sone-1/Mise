@@ -19,7 +19,7 @@ import { OwnerDashboard } from "./_components/owner-dashboard";
 // Under it, the owner's dashboard (sales, waste, sales per dish per week).
 export const instant = false;
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: PageProps<"/">) {
   const user = await requirePageUser("viewDashboard");
   const isOwner = user.role === "owner";
   const today = await currentBusinessDay(user.businessId);
@@ -142,7 +142,12 @@ export default async function HomePage() {
       </nav>
 
       {/* Money is for the owner only: staff never get these numbers, not even hidden. */}
-      {can(user.role, "viewReports") && <OwnerDashboard businessId={user.businessId} />}
+      {can(user.role, "viewReports") && (
+        <OwnerDashboard
+          businessId={user.businessId}
+          summary={{ kindParam: (await searchParams).summary, startParam: (await searchParams).start }}
+        />
+      )}
     </main>
   );
 }

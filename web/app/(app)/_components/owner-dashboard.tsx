@@ -6,13 +6,17 @@ import { reportPeriod } from "@/lib/queries/periods";
 import { dailySales, salesSummary, weeklyDishSales, type SalesWeek } from "@/lib/queries/sales";
 import { getWasteReport } from "@/lib/queries/waste";
 import { SalesChart } from "./sales-chart";
+import { SummaryCard } from "./summary-card";
 
 // The owner's part of the home page (feature 7, plan section 2): sales of the
 // last 7 days, waste and over-use, sales per day, and sales revenue per dish
 // per week. Only rendered for users who may see money (the home page checks
 // viewReports), so staff never receive these numbers.
 // Every period ends on the last day with uploaded sales, like the reports.
-export async function OwnerDashboard({ businessId }: { businessId: number }) {
+// It starts with the Sales summary card (Phase 6).
+type SummaryParams = { kindParam: string | string[] | undefined; startParam: string | string[] | undefined };
+
+export async function OwnerDashboard({ businessId, summary: summaryParams }: { businessId: number; summary: SummaryParams }) {
   const [summary, week, month, weekly] = await Promise.all([
     salesSummary(businessId),
     reportPeriod(businessId, 7),
@@ -30,6 +34,8 @@ export async function OwnerDashboard({ businessId }: { businessId: number }) {
 
   return (
     <Section upTo={summary.to}>
+      <SummaryCard businessId={businessId} {...summaryParams} />
+
       <div className="grid gap-4 sm:grid-cols-3">
         <Tile label="Sales, last 7 days" value={formatBaht(summary.sales)}>
           {summary.change_percent === null
