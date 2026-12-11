@@ -1,5 +1,6 @@
 import { HttpError, requireUser, route } from "@/lib/auth/guard";
 import { deleteUpload, getUpload, importSales, prepareUpload } from "@/lib/queries/uploads";
+import { writeNewestDaySummary } from "@/lib/sales-summary";
 import { salesUpload, UPLOAD_MAX_BYTES } from "@/lib/schemas";
 import { notFound, parseId, readBody } from "@/lib/validate";
 
@@ -21,6 +22,7 @@ export const PUT = route(async (req, ctx: Ctx) => {
   if (!prepared.ok) throw new HttpError(400, "The file needs fixing first", prepared.preview);
 
   const upload = await importSales(user.businessId, user.id, filename, prepared.rows, prepared.itemIds as number[], id);
+  await writeNewestDaySummary(user.businessId, upload); // the newest day's numbers may have changed
   return Response.json({ upload, preview: prepared.preview });
 });
 

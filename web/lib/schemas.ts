@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { SummaryKind } from "@/lib/queries/summaries";
 import { decimal, isoDate, name, positive } from "@/lib/validate";
 
 // Ingredient names are stored in lower case (migration 016): "Basil" is saved as
@@ -104,5 +105,16 @@ export const salesUpload = z
     filename: z.string().trim().min(1, "is required").max(200, "is too long"),
     csv: z.string().min(1, "is empty"),
     matches: z.record(z.string(), z.number().int().positive()).optional(),
+  })
+  .strict();
+
+// Which summary the owner asks for: a kind and the first day of its period.
+// Whether that period may be summarised is checked by the route, against the database.
+const summaryKinds = ["day", "week", "month"] as const satisfies readonly SummaryKind[];
+
+export const summaryRequest = z
+  .object({
+    kind: z.enum(summaryKinds),
+    start: isoDate,
   })
   .strict();

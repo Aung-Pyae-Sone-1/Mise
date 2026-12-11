@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pool } from "../lib/db";
 import { clearSummaries, findSummaryPeriod, summaryNumbers, summaryPeriods } from "../lib/queries/summaries";
 import { deleteUpload, importSales } from "../lib/queries/uploads";
+import { dish, days, sellOn } from "./helpers/sales";
 import { createWorld, type World } from "./helpers/world";
 
 // The numbers of a sales summary, the periods the owner may pick, and clearing
@@ -18,37 +19,6 @@ async function newWorld(label: string) {
   const w = await createWorld(label);
   worlds.push(w);
   return w;
-}
-
-const dish = async (businessId: number, name: string, price: number, active = true) =>
-  (await pool.query("INSERT INTO menu_items (business_id, name, price, active) VALUES ($1, $2, $3, $4) RETURNING id",
-    [businessId, name, price, active])).rows[0].id as number;
-
-// One upload per day, like a real closing: { dishId: quantity }, at the menu price.
-async function sellOn(businessId: number, userId: number, day: string, quantities: Record<number, number>) {
-  const upload = (await pool.query(
-    `INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end, status)
-     VALUES ($1, $2, $3, $4, $4, 'imported') RETURNING id`,
-    [businessId, userId, `sales_${day}.csv`, day],
-  )).rows[0].id as number;
-  for (const [menuItemId, quantity] of Object.entries(quantities)) {
-    if (quantity === 0) continue;
-    await pool.query(
-      `INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price)
-       SELECT $1, id, $2, $3, $4, price FROM menu_items WHERE id = $5`,
-      [businessId, upload, day, quantity, Number(menuItemId)],
-    );
-  }
-  return upload;
-}
-
-// Every day from..to (inclusive), as "YYYY-MM-DD".
-function days(from: string, to: string): string[] {
-  const out: string[] = [];
-  for (let d = new Date(`${from}T00:00:00Z`); d <= new Date(`${to}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
-    out.push(d.toISOString().slice(0, 10));
-  }
-  return out;
 }
 
 describe("a day and a week", () => {
@@ -238,6 +208,14 @@ describe("clearing summaries when sales change", () => {
     await clearSummaries(pool, a, "2026-03-08", "2026-03-08");
     expect(await left(a)).toEqual(["day 2026-03-01", "month 2026-02-01", "week 2026-03-16"]);
     expect(await left(w.ownerB.businessId)).toEqual(["day 2026-03-15"]); // another business is never touched
+  });
+
+  it("keeps a day summary when only a day between its two days changes", async () => {
+    // Sunday 15 March uses 15 March and Sunday 8 March, nothing in between.
+    await fill();
+    await clearSummaries(pool, a, "2026-03-10", "2026-03-10");
+    expect(await left(a)).toContain("day 2026-03-15");
+    expect(await left(a)).not.toContain("week 2026-03-09"); // that week holds 10 March
   });
 
   it("runs inside an import, a replace and a delete", async () => {

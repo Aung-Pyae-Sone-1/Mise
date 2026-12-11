@@ -1,4 +1,4 @@
-import { pool } from "@/lib/db";
+import { pool, withTransaction } from "@/lib/db";
 
 // Sales summaries (plan, section 2: AI sales summaries). A summary belongs to a
 // PERIOD: the newest day with sales, a finished Monday-to-Sunday week, or a
@@ -19,7 +19,7 @@ export const MONTHS_OFFERED = 3; // the last 3 finished months
 // The earlier period a summary is compared with:
 // a day with the same weekday one week before, a week with the week before,
 // a month with the month before. The rule is written twice in SQL below: as
-// e_start / e_end in summaryNumbers(), and as the CASE in clearSummaries().
+// e_start / e_end in summaryNumbers() and in clearSummaries().
 
 // Which periods the owner may summarise, newest first:
 // - day:   only the newest day with sales;
@@ -113,8 +113,12 @@ export const DROP_PERCENT = 10;
 //   with days missing is not made to look weaker than it was.
 // - No comparison unless BOTH periods have sales on every day: a missing upload
 //   must never look like a drop.
-export async function summaryNumbers(businessId: number, period: SummaryPeriod): Promise<SummaryNumbers> {
-  const { rows } = await pool.query<{ numbers: SummaryNumbers }>(
+export async function summaryNumbers(
+  businessId: number,
+  period: SummaryPeriod,
+  db: Queryable = pool,
+): Promise<SummaryNumbers> {
+  const { rows } = await db.query<{ numbers: SummaryNumbers }>(
     `WITH p AS (
        SELECT $2::text AS kind, $3::date AS start, $4::date AS "end",
               CASE WHEN $2 = 'month' THEN ($3::date - interval '1 month')::date ELSE $3::date - 7 END AS e_start,
@@ -197,15 +201,137 @@ export async function summaryNumbers(businessId: number, period: SummaryPeriod):
 
 // Sales on the days from..to have changed (an import, a replace or a delete).
 // Delete every summary whose numbers used those days: its own period, OR the
-// earlier period it was compared with. Called inside the same transaction as
-// the change, so a summary never describes sales that are no longer there.
+// earlier period it was compared with. The two are checked one by one: a day
+// summary uses its day and the same weekday a week before, NOT the days in
+// between. Called inside the same transaction as the change, so a summary never
+// describes sales that are no longer there.
 export async function clearSummaries(db: Queryable, businessId: number, from: string, to: string): Promise<void> {
+  await lockSummaries(db, businessId);
   await db.query(
     `DELETE FROM sales_summaries
       WHERE business_id = $1
-        AND period_end >= $2::date
-        AND CASE WHEN kind = 'month' THEN (period_start - interval '1 month')::date
-                 ELSE period_start - 7 END <= $3::date`,
+        AND (
+              -- its own period holds a changed day
+              (period_start <= $3::date AND period_end >= $2::date)
+              -- the period it was compared with holds a changed day
+           OR (CASE WHEN kind = 'month' THEN (period_start - interval '1 month')::date
+                    ELSE period_start - 7 END <= $3::date
+               AND CASE WHEN kind = 'month' THEN period_start - 1
+                        ELSE period_end - 7 END >= $2::date)
+        )`,
     [businessId, from, to],
   );
+}
+
+// ---- the lock --------------------------------------------------------------------
+
+// Writing a summary takes seconds (Claude), while an upload may change the sales
+// in the meantime. Both sides take this lock before they touch sales_summaries,
+// so they take turns: an upload either clears a saved summary, or happens first
+// and the summary sees that its numbers changed and is not saved.
+// An advisory lock is a named lock that only our code uses. The two-number form
+// is used: the first number means "sales summaries", the second is the business,
+// so two businesses never wait for each other. It is released at COMMIT/ROLLBACK.
+const SUMMARY_LOCK = 7272;
+
+async function lockSummaries(db: Queryable, businessId: number) {
+  await db.query("SELECT pg_advisory_xact_lock($1, $2::int)", [SUMMARY_LOCK, businessId]);
+}
+
+// ---- saved summaries ---------------------------------------------------------------
+
+export type SummarySource = "llm" | "template";
+export type FallbackReason = "no_api_key" | "daily_limit" | "api_error" | "number_check";
+
+export type SavedSummary = {
+  kind: SummaryKind;
+  period_start: string;
+  period_end: string;
+  summary_text: string;
+  source: SummarySource;
+  model: string | null;
+  fallback_reason: FallbackReason | null;
+  created_at: Date;
+};
+
+const SUMMARY_COLUMNS = "kind, period_start, period_end, summary_text, source, model, fallback_reason, created_at";
+
+export async function getSummary(businessId: number, kind: SummaryKind, start: string): Promise<SavedSummary | null> {
+  const { rows } = await pool.query<SavedSummary>(
+    `SELECT ${SUMMARY_COLUMNS} FROM sales_summaries WHERE business_id = $1 AND kind = $2 AND period_start = $3`,
+    [businessId, kind, start],
+  );
+  return rows[0] ?? null;
+}
+
+export type NewSummary = {
+  text: string;
+  source: SummarySource;
+  model: string | null;
+  fallbackReason: FallbackReason | null;
+  facts: unknown; // stored as stats_json: exactly what the text was written from
+};
+
+// Saves a summary, in one transaction:
+// 1. take the lock (see above);
+// 2. work the numbers out again: if they are not the SAME as the ones the text
+//    was written from, the sales changed meanwhile, so nothing is saved (null);
+// 3. insert it. A template may be replaced (by a later try); Claude's text is
+//    kept once written: if another request saved one meanwhile, that one is
+//    returned with written: false.
+export async function saveSummary(
+  businessId: number,
+  period: SummaryPeriod,
+  numbersUsed: SummaryNumbers,
+  summary: NewSummary,
+): Promise<{ summary: SavedSummary; written: boolean } | null> {
+  return withTransaction(async (db) => {
+    await lockSummaries(db, businessId);
+    const now = await summaryNumbers(businessId, period, db);
+    if (JSON.stringify(now) !== JSON.stringify(numbersUsed)) return null;
+
+    const { rows } = await db.query<SavedSummary>(
+      `INSERT INTO sales_summaries
+              (business_id, kind, period_start, period_end, stats_json, summary_text, source, model, fallback_reason)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (business_id, kind, period_start) DO UPDATE
+          SET stats_json = EXCLUDED.stats_json, summary_text = EXCLUDED.summary_text, source = EXCLUDED.source,
+              model = EXCLUDED.model, fallback_reason = EXCLUDED.fallback_reason, created_at = now()
+        WHERE sales_summaries.source = 'template'
+       RETURNING ${SUMMARY_COLUMNS}`,
+      [businessId, period.kind, period.start, period.end, JSON.stringify(summary.facts),
+       summary.text, summary.source, summary.model, summary.fallbackReason],
+    );
+    if (rows[0]) return { summary: rows[0], written: true };
+    // A Claude summary was already there (written by another request): keep it.
+    const kept = await db.query<SavedSummary>(
+      `SELECT ${SUMMARY_COLUMNS} FROM sales_summaries WHERE business_id = $1 AND kind = $2 AND period_start = $3`,
+      [businessId, period.kind, period.start],
+    );
+    return { summary: kept.rows[0], written: false };
+  });
+}
+
+// ---- the daily limit -----------------------------------------------------------------
+
+export const CLAUDE_CALLS_PER_DAY = 5;
+
+// Books one Claude call for today (the business day). true: go ahead.
+// false: the limit is reached. One statement, so two requests at the same moment
+// can never both take the last call:
+// - no row for today yet: INSERT a row with 1;
+// - a row exists: add 1, but only WHERE calls < the limit;
+// - RETURNING gives a row only when a call was booked.
+// The call is booked BEFORE asking Claude, so a failed call counts too:
+// the limit is about money, and a failed request may still be charged.
+export async function bookClaudeCall(businessId: number): Promise<boolean> {
+  const { rows } = await pool.query(
+    `INSERT INTO llm_usage (business_id, day, calls)
+     VALUES ($1, business_day($1, now()), 1)
+     ON CONFLICT (business_id, day) DO UPDATE SET calls = llm_usage.calls + 1
+      WHERE llm_usage.calls < $2
+     RETURNING calls`,
+    [businessId, CLAUDE_CALLS_PER_DAY],
+  );
+  return rows.length === 1;
 }
