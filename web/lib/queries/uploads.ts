@@ -1,6 +1,7 @@
 import { HttpError } from "@/lib/auth/authorize";
 import { pool, withTransaction } from "@/lib/db";
 import { currentBusinessDay } from "@/lib/queries/business";
+import { clearSummaries } from "@/lib/queries/summaries";
 import { checkSalesCsv, matchNames, type SaleRow } from "@/lib/sales-csv";
 
 // ---- preview: check everything, save nothing ---------------------------------
@@ -100,11 +101,15 @@ export async function importSales(
   return withTransaction(async (db) => {
     let uploadId: number;
     if (replaceId !== null) {
-      // Replace: keep the upload's id, throw away its old sales and summary.
-      const found = await db.query(`SELECT id FROM uploads WHERE id = $1 AND business_id = $2 FOR UPDATE`, [replaceId, businessId]);
+      // Replace: keep the upload's id, throw away its old sales.
+      const found = await db.query<{ period_start: string; period_end: string }>(
+        `SELECT period_start, period_end FROM uploads WHERE id = $1 AND business_id = $2 FOR UPDATE`,
+        [replaceId, businessId],
+      );
       if (found.rowCount === 0) throw new HttpError(404, "Not found");
       await db.query(`DELETE FROM sales WHERE upload_id = $1`, [replaceId]);
-      await db.query(`DELETE FROM sales_summaries WHERE upload_id = $1`, [replaceId]);
+      // The OLD file's days lose their sales: their summaries no longer match.
+      await clearSummaries(db, businessId, found.rows[0].period_start, found.rows[0].period_end);
       await db.query(
         `UPDATE uploads SET filename = $2, period_start = $3, period_end = $4, uploaded_by = $5,
                 status = 'imported', created_at = now()
@@ -140,6 +145,9 @@ export async function importSales(
     if (inserted.rowCount !== rows.length) {
       throw new HttpError(409, "The menu changed since the preview. Preview the file again.");
     }
+    // The new file's days have new sales: summaries of those days (or compared
+    // with them) no longer match. Same transaction, so both happen or neither.
+    await clearSummaries(db, businessId, start, end);
     return getUpload(businessId, uploadId, db);
   });
 }
@@ -170,8 +178,16 @@ export async function listUploads(businessId: number) {
   return rows;
 }
 
-// Deleting an upload removes its sales and summary too (ON DELETE CASCADE).
+// Deleting an upload removes its sales too (ON DELETE CASCADE), and the
+// summaries of its days, in one transaction.
 export async function deleteUpload(businessId: number, id: number): Promise<boolean> {
-  const { rowCount } = await pool.query(`DELETE FROM uploads WHERE id = $1 AND business_id = $2`, [id, businessId]);
-  return rowCount === 1;
+  return withTransaction(async (db) => {
+    const { rows } = await db.query<{ period_start: string; period_end: string }>(
+      `DELETE FROM uploads WHERE id = $1 AND business_id = $2 RETURNING period_start, period_end`,
+      [id, businessId],
+    );
+    if (rows.length === 0) return false;
+    await clearSummaries(db, businessId, rows[0].period_start, rows[0].period_end);
+    return true;
+  });
 }
