@@ -1,6 +1,7 @@
 import { HttpError } from "@/lib/auth/authorize";
 import { pool, withTransaction } from "@/lib/db";
 import { currentBusinessDay } from "@/lib/queries/business";
+import { writeAudit } from "@/lib/queries/audit";
 import { clearSummaries } from "@/lib/queries/summaries";
 import { checkSalesCsv, matchNames, type SaleRow } from "@/lib/sales-csv";
 
@@ -100,13 +101,15 @@ export async function importSales(
 
   return withTransaction(async (db) => {
     let uploadId: number;
+    let oldFile: UploadFacts | null = null; // set when replacing
     if (replaceId !== null) {
       // Replace: keep the upload's id, throw away its old sales.
-      const found = await db.query<{ period_start: string; period_end: string }>(
-        `SELECT period_start, period_end FROM uploads WHERE id = $1 AND business_id = $2 FOR UPDATE`,
+      const found = await db.query<UploadFacts>(
+        `SELECT ${UPLOAD_FACTS} FROM uploads u WHERE u.id = $1 AND u.business_id = $2 FOR UPDATE`,
         [replaceId, businessId],
       );
       if (found.rowCount === 0) throw new HttpError(404, "Not found");
+      oldFile = found.rows[0];
       await db.query(`DELETE FROM sales WHERE upload_id = $1`, [replaceId]);
       // The OLD file's days lose their sales: their summaries no longer match.
       await clearSummaries(db, businessId, found.rows[0].period_start, found.rows[0].period_end);
@@ -148,6 +151,13 @@ export async function importSales(
     // The new file's days have new sales: summaries of those days (or compared
     // with them) no longer match. Same transaction, so both happen or neither.
     await clearSummaries(db, businessId, start, end);
+    if (oldFile) {
+      // Change history: which file was replaced by which.
+      const newFile = (await db.query<UploadFacts>(`SELECT ${UPLOAD_FACTS} FROM uploads u WHERE u.id = $1`, [uploadId])).rows[0];
+      await writeAudit(db, businessId, userId, "upload", uploadId, [
+        { field: "replaced", before: describeUpload(oldFile), after: describeUpload(newFile) },
+      ]);
+    }
     return getUpload(businessId, uploadId, db);
   });
 }
@@ -178,16 +188,37 @@ export async function listUploads(businessId: number) {
   return rows;
 }
 
-// Deleting an upload removes its sales too (ON DELETE CASCADE), and the
-// summaries of its days, in one transaction.
-export async function deleteUpload(businessId: number, id: number): Promise<boolean> {
+// Deleting an upload removes its sales too (ON DELETE CASCADE), the summaries
+// of its days, and writes the change history, in one transaction. The history
+// row describes the file in words, because the upload row itself is gone.
+export async function deleteUpload(businessId: number, userId: number, id: number): Promise<boolean> {
   return withTransaction(async (db) => {
-    const { rows } = await db.query<{ period_start: string; period_end: string }>(
-      `DELETE FROM uploads WHERE id = $1 AND business_id = $2 RETURNING period_start, period_end`,
+    const found = await db.query<UploadFacts>(
+      `SELECT ${UPLOAD_FACTS} FROM uploads u WHERE u.id = $1 AND u.business_id = $2 FOR UPDATE`,
       [id, businessId],
     );
-    if (rows.length === 0) return false;
-    await clearSummaries(db, businessId, rows[0].period_start, rows[0].period_end);
+    if (found.rowCount === 0) return false;
+    const file = found.rows[0];
+    await db.query(`DELETE FROM uploads WHERE id = $1`, [id]);
+    await clearSummaries(db, businessId, file.period_start, file.period_end);
+    await writeAudit(db, businessId, userId, "upload", id, [
+      { field: "deleted", before: describeUpload(file), after: null },
+    ]);
     return true;
   });
+}
+
+// ---- the words for the change history ----------------------------------------------
+
+// servings: sum() of an integer column is a BIGINT, which lib/db.ts turns into a number.
+type UploadFacts = { filename: string; period_start: string; period_end: string; servings: number };
+
+const UPLOAD_FACTS = `u.filename, u.period_start, u.period_end,
+  (SELECT COALESCE(sum(s.quantity), 0) FROM sales s WHERE s.upload_id = u.id) AS servings`;
+
+// "sales_2026-11-28.csv: 2026-11-28, 241 servings". Dates as YYYY-MM-DD, so the
+// text never depends on how a page happens to format dates.
+export function describeUpload(f: UploadFacts): string {
+  const days = f.period_start === f.period_end ? f.period_start : `${f.period_start} to ${f.period_end}`;
+  return `${f.filename}: ${days}, ${f.servings} ${f.servings === 1 ? "serving" : "servings"}`;
 }

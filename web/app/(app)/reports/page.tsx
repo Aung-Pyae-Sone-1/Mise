@@ -10,6 +10,7 @@ import { reportPeriod } from "@/lib/queries/periods";
 import { getWasteReport, type WasteLine } from "@/lib/queries/waste";
 import { getUnitChoice } from "@/lib/unit-choice";
 import { formatQuantity, type UnitChoice } from "@/lib/units";
+import { ReportTabs } from "./_components/report-tabs";
 import { WasteChart } from "./_components/waste-chart";
 
 export const metadata: Metadata = { title: "Waste report" };
@@ -27,6 +28,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
+      <ReportTabs current="/reports" />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-3xl font-semibold tracking-tight">Waste report</h1>

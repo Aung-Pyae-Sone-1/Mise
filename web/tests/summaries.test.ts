@@ -231,7 +231,7 @@ describe("clearing summaries when sales change", () => {
     expect(await left(a)).toEqual(["month 2026-02-01", "week 2026-03-16"]);
 
     await fill();
-    expect(await deleteUpload(a, up.id)).toBe(true);
+    expect(await deleteUpload(a, w.ownerA.id, up.id)).toBe(true);
     // The upload now holds 1 March: its day, the week compared with it, March and April go.
     expect(await left(a)).toEqual(["day 2026-03-15", "month 2026-02-01", "week 2026-03-09", "week 2026-03-16"]);
   });

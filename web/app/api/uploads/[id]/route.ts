@@ -29,6 +29,6 @@ export const PUT = route(async (req, ctx: Ctx) => {
 // Owner only: delete an upload and all its sales.
 export const DELETE = route(async (_req, ctx: Ctx) => {
   const user = await requireUser("deleteUpload");
-  if (!(await deleteUpload(user.businessId, parseId((await ctx.params).id)))) notFound();
+  if (!(await deleteUpload(user.businessId, user.id, parseId((await ctx.params).id)))) notFound();
   return new Response(null, { status: 204 });
 });
