@@ -113,3 +113,14 @@ export function formatCount(count: string | number): string {
   if (!/^-?\d+$/.test(text)) throw new Error(`Not a whole number: ${text}`);
   return text.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
+
+// How long the stock lasts, from days of stock left (lib/forecast.ts):
+// 0 -> "under 1 day" ("out of stock" when there is none at all),
+// 1 -> "about 1 day", 4 -> "about 4 days", the whole forecast (14) -> "14+ days",
+// null -> "no forecast".
+export function formatDaysLeft(daysLeft: number | null, forecastDays: number, stock: string): string {
+  if (daysLeft === null) return "no forecast";
+  if (daysLeft === 0) return /^0+(\.0+)?$/.test(stock.trim()) ? "out of stock" : "under 1 day";
+  if (daysLeft >= forecastDays) return `${forecastDays}+ days`;
+  return `about ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`;
+}

@@ -37,3 +37,46 @@ export async function learnRecipes(usage: UsageRow[], sales: SalesRow[]): Promis
   }
   return (await res.json()) as LearnResult;
 }
+
+// ---- the forecast ---------------------------------------------------------------
+
+export type ForecastDay = {
+  day: string;
+  is_holiday: boolean;
+  ingredients: { ingredient_id: number; qty: number }[]; // forecast use that day
+};
+export type ForecastResult = { holiday_factor: number; days: ForecastDay[] };
+
+export type ForecastInput = {
+  sales: { menu_item_id: number; day: string; qty: number }[];
+  recipes: { ingredient_id: number; menu_item_id: number; qty: number }[];
+  horizon_days: number;
+};
+
+// The forecast is read by PAGES (inventory, home), so it never throws: a page
+// must still load when the service is off. null means "unavailable"; the reason
+// goes to the server log only. 5 seconds at most, so a page never hangs.
+export async function forecastUse(input: ForecastInput): Promise<ForecastResult | null> {
+  const base = process.env.ML_SERVICE_URL;
+  if (!base) {
+    console.error("ML_SERVICE_URL is not set (see web/.env.local)");
+    return null;
+  }
+  try {
+    const res = await fetch(new URL("/forecast", base), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) {
+      // 422: the service refused the data and says why (it is our data, so log it)
+      console.error("Forecast service answered", res.status, await res.text().catch(() => ""));
+      return null;
+    }
+    return (await res.json()) as ForecastResult;
+  } catch (err) {
+    console.error("Forecast service not reachable:", err instanceof Error ? err.name : "unknown error");
+    return null;
+  }
+}

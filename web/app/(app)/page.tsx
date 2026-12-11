@@ -3,8 +3,9 @@ import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/page-guard";
 import { can } from "@/lib/auth/permissions";
-import { capitalise, formatBusinessDay, formatClockTime, formatExpiresIn } from "@/lib/format";
-import { expiryLevel, isBelowMinimum } from "@/lib/levels";
+import { forecastNote, FORECAST_DAYS, stockForecast } from "@/lib/forecast";
+import { capitalise, formatBusinessDay, formatClockTime, formatDaysLeft, formatExpiresIn, formatShortDate } from "@/lib/format";
+import { expiryLevel, isBelowMinimum, RUN_OUT_DAYS, willRunOut } from "@/lib/levels";
 import { listExpiringBatches } from "@/lib/queries/batches";
 import { currentBusinessDay, getClosingStatus } from "@/lib/queries/business";
 import { listIngredients } from "@/lib/queries/ingredients";
@@ -34,9 +35,20 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     isOwner ? listOverRecipe(user.businessId) : Promise.resolve([]),
   ]);
 
+  // Will run out: fewer than 3 days of stock left (owner and staff: no money in it).
+  const active = ingredients.filter((i) => i.active);
+  const forecast = await stockForecast(user.businessId, active);
+  const runningOut = forecast.status === "ok"
+    ? active
+        .map((i) => ({ ...i, days_left: forecast.ingredients.get(i.id)?.days_left ?? null }))
+        .filter((i) => willRunOut(i.days_left))
+        .sort((x, y) => (x.days_left ?? 0) - (y.days_left ?? 0))
+    : [];
+
   const urgent = expiring.filter((b) => expiryLevel(b.days_left) === "urgent");
-  const low = ingredients.filter((i) => i.active && isBelowMinimum(i.stock, i.min_level));
-  const nothingToDo = urgent.length === 0 && low.length === 0 && overRecipe.length === 0;
+  // "Low" is left out for an ingredient that is already red, so it is not listed twice.
+  const low = active.filter((i) => isBelowMinimum(i.stock, i.min_level) && !runningOut.some((r) => r.id === i.id));
+  const nothingToDo = urgent.length === 0 && low.length === 0 && overRecipe.length === 0 && runningOut.length === 0;
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
@@ -82,6 +94,19 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
 
         {nothingToDo && <p className="text-muted-foreground">Nothing needs attention right now.</p>}
 
+        {runningOut.length > 0 && (
+          <AttentionCard tone="urgent" label={`Runs out in under ${RUN_OUT_DAYS} days`} title={plural(runningOut.length, "ingredient", "ingredients") + " out of stock or running out"} href="/inventory" linkText="View in inventory">
+            {runningOut.map((i) => (
+              <li key={i.id}>
+                {capitalise(i.name)}:{" "}
+                {Number(i.stock) === 0
+                  ? "out of stock"
+                  : `lasts ${formatDaysLeft(i.days_left, FORECAST_DAYS, i.stock)} (${formatQuantity(i.stock, i.unit, units)} left)`}
+              </li>
+            ))}
+          </AttentionCard>
+        )}
+
         {urgent.length > 0 && (
           <AttentionCard tone="urgent" label="Expires in 0 to 2 days" title={plural(urgent.length, "batch", "batches") + " to use first"} href="/inventory?filter=expiring" linkText="View in inventory">
             {urgent.map((b) => (
@@ -119,6 +144,9 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
             ))}
           </AttentionCard>
         )}
+
+        {/* Without a forecast, "will run out" cannot be checked: say so, never stay silent. */}
+        {forecast.status !== "ok" && <p className="text-sm text-muted-foreground">{forecastNote(forecast, formatShortDate)}</p>}
       </section>
 
       {/* Big buttons to each part. */}

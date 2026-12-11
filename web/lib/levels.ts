@@ -17,3 +17,12 @@ export function expiryLevel(daysLeft: number): ExpiryLevel {
 export function isBelowMinimum(stock: string, minLevel: string | null): boolean {
   return minLevel !== null && Number(stock) < Number(minLevel);
 }
+
+// Red "will run out": the stock covers fewer than this many whole days of
+// forecast use (plan, section 2). No delivery schedule is stored, so this is a
+// plain warning to order soon. No forecast (null) is never red.
+export const RUN_OUT_DAYS = 3;
+
+export function willRunOut(daysLeft: number | null): boolean {
+  return daysLeft !== null && daysLeft < RUN_OUT_DAYS;
+}

@@ -12,6 +12,8 @@ export type Row = {
   id: number;
   name: string;
   stock: string;
+  lasts: string | null; // "about 4 days"; null when there is no forecast at all
+  runOut: boolean; // fewer than 3 days of stock left: red, wins over "Low"
   min: string;
   low: boolean;
   nextExpiry: { date: string; days: number } | null;
@@ -66,11 +68,12 @@ export function InventoryTable({ rows, initialFilter }: { rows: Row[]; initialFi
       </div>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
-        <table className="w-full min-w-[640px] border-collapse text-left">
+        <table className="w-full min-w-[760px] border-collapse text-left">
           <thead>
             <tr className="border-b text-sm text-muted-foreground">
               <th scope="col" className="px-5 py-3 font-medium">Ingredient</th>
               <th scope="col" className="px-5 py-3 text-right font-medium">In stock</th>
+              <th scope="col" className="px-5 py-3 font-medium">Lasts</th>
               <th scope="col" className="px-5 py-3 text-right font-medium">Minimum</th>
               <th scope="col" className="px-5 py-3 font-medium">Status</th>
               <th scope="col" className="px-5 py-3 font-medium">Next expiry</th>
@@ -85,9 +88,13 @@ export function InventoryTable({ rows, initialFilter }: { rows: Row[]; initialFi
                   </Link>
                 </td>
                 <td className="px-5 py-3 text-right tabular-nums">{r.stock}</td>
+                <td className={"px-5 py-3 " + (r.runOut ? "font-semibold text-destructive" : "text-muted-foreground")}>{r.lasts ?? "-"}</td>
                 <td className="px-5 py-3 text-right text-muted-foreground tabular-nums">{r.min}</td>
                 <td className="px-5 py-3">
-                  {r.low ? (
+                  {/* Colour is never the only signal: each badge says what it means. */}
+                  {r.runOut ? (
+                    <span className="rounded-full bg-destructive/10 px-2.5 py-0.5 text-sm font-medium text-destructive">Will run out</span>
+                  ) : r.low ? (
                     <span className="rounded-full bg-warning px-2.5 py-0.5 text-sm font-medium text-warning-foreground">Low</span>
                   ) : (
                     <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-sm font-medium text-primary">OK</span>
