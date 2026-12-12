@@ -14,13 +14,13 @@ export function TopBar({ user, units }: { user: ActiveUser; units: UnitChoice })
     // sticky: the bar stays at the top of the screen while the page scrolls under it.
     // z-40 keeps it above the page content (the closing popup is a <dialog>, which
     // the browser always draws on top of everything, so it still covers the bar).
-    <header className="sticky top-0 z-40 bg-bar text-bar-foreground">
+    <header className="top-bar sticky top-0 z-40 bg-bar text-bar-foreground">
       <nav aria-label="Main" className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center gap-2 px-6">
         <Link href="/" className="mr-3 py-2 text-xl font-bold tracking-wide text-bar-foreground">
           Mise
         </Link>
         <NavLinks showReports={can(user.role, "viewReports")} />
-        <Link href="/about" className="inline-flex min-h-11 items-center rounded-md px-3 text-[15px] text-bar-foreground/75 hover:text-bar-foreground">
+        <Link href="/about" className="inline-flex min-h-11 items-center rounded-md px-3 text-[0.9375rem] text-bar-foreground/75 hover:text-bar-foreground">
           About
         </Link>
         <div className="flex-1" />

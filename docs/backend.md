@@ -256,7 +256,7 @@ Known limits: stock about to expire still counts as usable; no deliveries are as
 
 ```
 cd web
-npm test              # 430 tests (backend and frontend together)
+npm test              # 447 tests (backend and frontend together)
 npm run typecheck
 npm run lint
 ```

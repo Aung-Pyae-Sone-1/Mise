@@ -16,7 +16,7 @@ Status: in development. Phase 1 (database), Phase 2 (recipe learning and forecas
 - Writes a short sales summary for the owner with Claude: each new day by itself, finished weeks and months on request. Our SQL computes every number and a number check refuses any number Claude did not get; a template takes over when Claude is not used.
 - Forecasts how many days each ingredient's stock lasts and warns when it will run out, and keeps a change history of who changed what.
 - Two roles, owner and staff, checked on the server for every request.
-- Web pages for all of it: home with alerts and the owner's dashboard, menu and recipes, inventory, daily closing, reports, settings, light and dark mode, and a public About page.
+- Web pages for all of it: home with alerts and the owner's dashboard, menu and recipes, inventory, daily closing, reports, settings with 4 colour themes (light and dark), text sizes and fonts, and a public About page.
 
 All demo data is **synthetic**: an Italian bistro in Bangkok made by `data/generate.py`.
 
@@ -103,7 +103,7 @@ npm run dev                      # http://localhost:3000
 |---|---|---|
 | Database | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql` (from `db/`) | 72 constraint tests, rolled back at the end |
 | ML service | `pytest` (from `ml/`) | 22 tests |
-| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 430 tests |
+| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 447 tests |
 
 The web tests use the database in `web/.env.local`. They need the migrations and the demo seed, create their own small test businesses and remove them afterwards. They never call the ML service or the Claude API (both are replaced by stand-ins).
 
@@ -112,4 +112,4 @@ The web tests use the database in `web/.env.local`. They need the migrations and
 - [docs/db.md](docs/db.md): tables, design choices, migrations, business day, daily usage view, cost per dish view, sales summaries, index check
 - [docs/ml.md](docs/ml.md): how recipes are learned, results on the demo data, forecast, endpoints
 - [docs/backend.md](docs/backend.md): login, roles, API routes, stock rules, CSV upload, recipe learning in the app, report queries, sales summaries, change history, forecast, tests
-- [docs/frontend.md](docs/frontend.md): pages, how a page checks the login, g/kg and money formatting, daily closing, reports and dashboard, charts, the sales summary card, the change history page, the forecast on the pages, the closing reminder, light and dark mode, tests
+- [docs/frontend.md](docs/frontend.md): pages, how a page checks the login, g/kg and money formatting, daily closing, reports and dashboard, charts, the sales summary card, the change history page, the forecast on the pages, the closing reminder, appearance (themes, text size, fonts), tests

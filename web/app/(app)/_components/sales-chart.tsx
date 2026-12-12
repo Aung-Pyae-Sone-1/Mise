@@ -21,10 +21,10 @@ export function SalesChart({ bars }: { bars: SalesBar[] }) {
           dataKey="day"
           tickFormatter={formatShortDate}
           interval={6} // one label a week
-          tick={{ fill: "var(--muted-foreground)", fontSize: 13 }}
+          tick={{ fill: "var(--muted-foreground)", fontSize: "0.8125rem" }}
           stroke="var(--border)"
         />
-        <YAxis tickFormatter={thousands} width={56} tick={{ fill: "var(--muted-foreground)", fontSize: 13 }} stroke="var(--border)" />
+        <YAxis tickFormatter={thousands} width={56} tick={{ fill: "var(--muted-foreground)", fontSize: "0.8125rem" }} stroke="var(--border)" />
         <Tooltip
           cursor={{ fill: "var(--muted)" }}
           labelFormatter={(day) => formatBusinessDay(String(day))}

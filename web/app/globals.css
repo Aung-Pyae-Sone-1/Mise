@@ -14,9 +14,10 @@
   --color-warning-border: var(--warning-border);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  /* Fonts come from Settings → Appearance (see "Fonts" below). */
+  --font-sans: var(--font-body);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-display);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -55,7 +56,15 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-:root {
+/* Colour themes. Each theme ("palette") is a block of colour roles with a light
+   and a dark version. The script in app/layout.tsx puts data-palette="…" on
+   <html>; a preview swatch can carry it too, to show a theme on its own.
+   Basil is the default. The colours that carry a MEANING (destructive red,
+   warning amber, chart-1 and chart-2) are set only here, so no theme can
+   change what a colour means. tests/appearance.test.ts checks every theme's
+   contrast and enforces that rule. */
+:root,
+[data-palette="basil"] {
   /* Mise colours (light mode). Components use these roles, never raw colours,
      so each role only needs a second value for dark mode (below). */
   color-scheme: light; /* native controls (time pickers, selects, scroll bars) */
@@ -104,7 +113,9 @@
 /* Mise colours, dark mode. Set by the theme script in app/layout.tsx, which
    puts class="dark" on <html>. Each text colour keeps at least 6:1 contrast
    with its background (WCAG AA asks for 4.5:1). */
-.dark {
+.dark,
+.dark[data-palette="basil"],
+.dark [data-palette="basil"] {
   color-scheme: dark;
   --background: oklch(0.175 0.010 163); /* #0D120F */
   --foreground: oklch(0.935 0.008 140); /* #E7EBE6 */
@@ -145,6 +156,247 @@
   --sidebar-ring: oklch(0.70 0.11 160);
 }
 
+/* Espresso: a latte, khaki white and milky coffee brown (light) */
+[data-palette="espresso"] {
+  --background: oklch(0.955 0.02 82);
+  --foreground: oklch(0.29 0.035 55);
+  --card: oklch(0.985 0.01 85);
+  --card-foreground: oklch(0.29 0.035 55);
+  --popover: oklch(0.985 0.01 85);
+  --popover-foreground: oklch(0.29 0.035 55);
+  --primary: oklch(0.5 0.075 55);
+  --primary-foreground: oklch(0.985 0.01 85);
+  --secondary: oklch(0.915 0.026 78);
+  --secondary-foreground: oklch(0.29 0.035 55);
+  --muted: oklch(0.915 0.026 78);
+  --muted-foreground: oklch(0.47 0.04 58);
+  --accent: oklch(0.915 0.026 78);
+  --accent-foreground: oklch(0.29 0.035 55);
+  --border: oklch(0.88 0.026 78);
+  --input: oklch(0.8 0.034 70);
+  --ring: oklch(0.5 0.075 55);
+  --bar: oklch(0.4 0.055 58);
+  --bar-foreground: oklch(0.965 0.018 85);
+  --chart-3: oklch(0.5 0.075 55); /* sales bars in the theme colour */
+}
+
+/* Espresso: mocha with latte cream (dark) */
+.dark[data-palette="espresso"],
+.dark [data-palette="espresso"] {
+  --background: oklch(0.215 0.02 60);
+  --foreground: oklch(0.945 0.018 82);
+  --card: oklch(0.258 0.024 62);
+  --card-foreground: oklch(0.945 0.018 82);
+  --popover: oklch(0.258 0.024 62);
+  --popover-foreground: oklch(0.945 0.018 82);
+  --primary: oklch(0.84 0.055 80);
+  --primary-foreground: oklch(0.215 0.02 60);
+  --secondary: oklch(0.305 0.028 64);
+  --secondary-foreground: oklch(0.945 0.018 82);
+  --muted: oklch(0.305 0.028 64);
+  --muted-foreground: oklch(0.79 0.03 78);
+  --accent: oklch(0.305 0.028 64);
+  --accent-foreground: oklch(0.945 0.018 82);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 18%);
+  --ring: oklch(0.84 0.055 80);
+  --bar: oklch(0.18 0.018 58);
+  --bar-foreground: oklch(0.94 0.025 82);
+  --chart-3: oklch(0.84 0.055 80); /* sales bars in the theme colour */
+}
+
+/* Indigo: Deep sea blue (light) */
+[data-palette="indigo"] {
+  --background: oklch(0.973 0.006 250);
+  --foreground: oklch(0.23 0.03 262);
+  --card: oklch(0.995 0.002 250);
+  --card-foreground: oklch(0.23 0.03 262);
+  --popover: oklch(0.995 0.002 250);
+  --popover-foreground: oklch(0.23 0.03 262);
+  --primary: oklch(0.455 0.13 264);
+  --primary-foreground: oklch(0.988 0.004 250);
+  --secondary: oklch(0.948 0.012 252);
+  --secondary-foreground: oklch(0.23 0.03 262);
+  --muted: oklch(0.948 0.012 252);
+  --muted-foreground: oklch(0.475 0.035 258);
+  --accent: oklch(0.948 0.012 252);
+  --accent-foreground: oklch(0.23 0.03 262);
+  --border: oklch(0.897 0.016 252);
+  --input: oklch(0.822 0.024 255);
+  --ring: oklch(0.455 0.13 264);
+  --bar: oklch(0.26 0.065 264);
+  --bar-foreground: oklch(0.965 0.01 250);
+  --chart-3: oklch(0.455 0.13 264); /* sales bars in the theme colour */
+}
+
+/* Indigo: Deep sea blue (dark) */
+.dark[data-palette="indigo"],
+.dark [data-palette="indigo"] {
+  --background: oklch(0.172 0.02 262);
+  --foreground: oklch(0.94 0.012 250);
+  --card: oklch(0.215 0.026 262);
+  --card-foreground: oklch(0.94 0.012 250);
+  --popover: oklch(0.215 0.026 262);
+  --popover-foreground: oklch(0.94 0.012 250);
+  --primary: oklch(0.76 0.115 255);
+  --primary-foreground: oklch(0.172 0.02 262);
+  --secondary: oklch(0.268 0.03 262);
+  --secondary-foreground: oklch(0.94 0.012 250);
+  --muted: oklch(0.268 0.03 262);
+  --muted-foreground: oklch(0.76 0.03 255);
+  --accent: oklch(0.268 0.03 262);
+  --accent-foreground: oklch(0.94 0.012 250);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 18%);
+  --ring: oklch(0.76 0.115 255);
+  --bar: oklch(0.24 0.034 262);
+  --bar-foreground: oklch(0.965 0.01 250);
+  --chart-3: oklch(0.76 0.115 255); /* sales bars in the theme colour */
+}
+
+/* Neon: Red and black, neon glow (light) */
+[data-palette="neon"] {
+  --background: oklch(0.985 0.002 20);
+  --foreground: oklch(0.16 0.008 20);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.16 0.008 20);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.16 0.008 20);
+  --primary: oklch(0.53 0.205 24);
+  --primary-foreground: oklch(0.995 0 0);
+  --secondary: oklch(0.95 0.006 20);
+  --secondary-foreground: oklch(0.16 0.008 20);
+  --muted: oklch(0.95 0.006 20);
+  --muted-foreground: oklch(0.45 0.02 20);
+  --accent: oklch(0.95 0.006 20);
+  --accent-foreground: oklch(0.16 0.008 20);
+  --border: oklch(0.895 0.01 20);
+  --input: oklch(0.815 0.014 20);
+  --ring: oklch(0.53 0.205 24);
+  --bar: oklch(0.14 0.006 20);
+  --bar-foreground: oklch(0.985 0 0);
+  --chart-3: oklch(0.53 0.205 24); /* sales bars in the theme colour */
+}
+
+/* Neon: Red and black, neon glow (dark) */
+.dark[data-palette="neon"],
+.dark [data-palette="neon"] {
+  --background: oklch(0.135 0.006 20);
+  --foreground: oklch(0.95 0.01 20);
+  --card: oklch(0.175 0.014 20);
+  --card-foreground: oklch(0.95 0.01 20);
+  --popover: oklch(0.175 0.014 20);
+  --popover-foreground: oklch(0.95 0.01 20);
+  --primary: oklch(0.67 0.215 24);
+  --primary-foreground: oklch(0.135 0.006 20);
+  --secondary: oklch(0.225 0.018 20);
+  --secondary-foreground: oklch(0.95 0.01 20);
+  --muted: oklch(0.225 0.018 20);
+  --muted-foreground: oklch(0.77 0.03 20);
+  --accent: oklch(0.225 0.018 20);
+  --accent-foreground: oklch(0.95 0.01 20);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 18%);
+  --ring: oklch(0.67 0.215 24);
+  --bar: oklch(0.1 0.004 20);
+  --bar-foreground: oklch(0.985 0 0);
+  --chart-3: oklch(0.67 0.215 24); /* sales bars in the theme colour */
+}
+
+/* Espresso: a thin line of milk foam under the coffee-brown top bar. */
+[data-palette="espresso"] .top-bar {
+  box-shadow: inset 0 -2px 0 oklch(0.88 0.035 80);
+}
+
+/* Neon: a red glow under the top bar, for the night-bar feel. */
+[data-palette="neon"] .top-bar {
+  box-shadow: 0 1px 0 var(--primary), 0 6px 22px -8px var(--primary);
+}
+
+/* Fonts. next/font loads each one under its own variable (app/layout.tsx);
+   only the one in use is downloaded. Headings use --font-display. */
+:root {
+  --font-body: var(--font-plex);
+  --font-display: var(--font-body);
+}
+html[data-font="nunito"] {
+  --font-body: var(--font-nunito);
+}
+html[data-font="atkinson"] {
+  --font-body: var(--font-atkinson);
+  font-variant-numeric: tabular-nums; /* its digits differ in width unless asked; tables need them equal */
+}
+html[data-font="elegant"] {
+  --font-display: var(--font-playfair); /* serif headings; body text and tables stay in Plex */
+}
+
+/* The text size slider on Settings, drawn like the one in iPhone settings: a
+   thin grey track, a white round thumb with a soft shadow, no coloured fill.
+   The tick marks are separate elements behind it (appearance-settings.tsx).
+   Each browser names the parts differently, so each rule comes twice. */
+.size-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 2rem;
+  background: transparent;
+  cursor: pointer;
+}
+.size-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--input);
+}
+.size-slider::-moz-range-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--input);
+}
+.size-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -12.5px; /* centre the 28px thumb on the 3px track */
+  border-radius: 9999px;
+  background: #fff;
+  border: 0.5px solid rgb(0 0 0 / 0.04);
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.15), 0 1px 1px rgb(0 0 0 / 0.16), 0 3px 1px rgb(0 0 0 / 0.1);
+}
+.size-slider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #fff;
+  border: 0.5px solid rgb(0 0 0 / 0.04);
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.15), 0 1px 1px rgb(0 0 0 / 0.16), 0 3px 1px rgb(0 0 0 / 0.1);
+}
+.size-slider:focus-visible {
+  outline: none;
+}
+.size-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--ring), 0 3px 8px rgb(0 0 0 / 0.15);
+}
+.size-slider:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 3px var(--ring), 0 3px 8px rgb(0 0 0 / 0.15);
+}
+
+/* Text size. Tailwind sizes almost everything in rem, so changing the base
+   size scales text, spacing and buttons together. */
+html[data-text="medium"] {
+  font-size: 106.25%;
+}
+html[data-text="large"] {
+  font-size: 112.5%;
+}
+html[data-text="big"] {
+  font-size: 118.75%;
+}
+html[data-text="larger"] {
+  font-size: 125%;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -154,5 +406,10 @@
   }
   html {
     @apply font-sans;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
   }
 }

@@ -29,7 +29,7 @@ Desktop first. Layouts use flex, grid and percentages with no fixed page widths,
 | Daily closing | `/closing` | Both | Tab 1: upload sales (preview, problems, name matching, overlap warning, import) |
 | Count stock | `/closing/count` | Both | Tab 2: every ingredient with an input; corrections or a refusal shown per row |
 | Past uploads | `/closing/uploads` | Both (replace and delete: owner) | Earlier uploads; sales in baht for the owner only |
-| Settings | `/settings` | Both (hours: owner) | Appearance (light, dark, same as this device) and opening hours |
+| Settings | `/settings` | Both (hours: owner) | Opening hours first, then Appearance: light or dark, 4 colour themes, text size and font |
 | Waste report | `/reports` | Owner | Waste (thrown away and lost) and over-use, last 7 or 28 days |
 | Change history | `/reports/history` | Owner | Who changed what: ingredient details, dish names and prices, replaced or deleted uploads |
 
@@ -100,7 +100,7 @@ Added in Phase 5. All of it is **owner only**: each page or part checks `can(rol
 **Home: the owner's dashboard.** Under the existing home content:
 - tiles for sales of the last 7 days (with the change against the 7 days before), waste and net over-use; the last two open the waste report;
 - a chart of sales per day for the last 28 days;
-- sales per dish per week: Monday to Sunday, this week marked "so far, N days", the 4 weeks before it, a total row, sorted by the latest week. Dishes taken off the menu are marked.
+- sales per dish per week: Monday to Sunday, this week marked "so far, N days", the 4 weeks before it, a total row (in the table footer, tinted with the theme colour so it stands out), sorted by the latest week. Dishes taken off the menu are marked.
 
 **Charts.** Two Recharts charts, the only parts of these pages that run in the browser (for the hover details):
 
@@ -153,19 +153,36 @@ Without the ML service, every page still loads and says "Forecast unavailable"; 
 - Shown to owner and staff. It never blocks anything.
 - The rules are a plain function, `reminderView()` in `lib/closing-reminder.ts`, tested on its own.
 
-## Light and dark
+## Appearance
 
-- **Settings → Appearance:** Same as this device (default), Light or Dark. Saved per browser in the cookie `mise_theme`.
-- **No white flash.** A small script in `<head>` (`THEME_SCRIPT` in `lib/theme.ts`) reads the cookie and sets `class="dark"` on `<html>` before the page is painted. "Same as this device" keeps following the device when it switches.
-  - The server doesn't read this cookie, so About, Login and Logged out stay static.
-- **Colours are roles, never raw colours.** Components use roles such as `bg-card`, `text-muted-foreground`, `bg-warning-soft` or `bg-bar`. Each role has a light and a dark value in `app/globals.css`, so a component never needs to know which mode is on.
-- Every text colour keeps at least 6:1 contrast with its background in both modes (WCAG AA asks for 4.5:1). This was checked by calculation.
+**Settings → Appearance**, for everyone, saved per browser in cookies (like g/kg). Each choice applies at once, and "Back to the Mise look" resets all four.
+
+| Choice | Options | Cookie |
+|---|---|---|
+| Light or dark | Same as this device (default), Light, Dark | `mise_theme` |
+| Colour theme | Basil (default), Espresso, Indigo, Neon | `mise_palette` |
+| Text size | A slider with five stops: Standard (default, 100%), A little larger (106.25%), Large (112.5%), Larger (118.75%), Extra large (125%) | `mise_text` |
+| Font | IBM Plex Sans (default), Nunito, Elegant (Playfair Display headings, Plex for the rest), Atkinson Hyperlegible Next | `mise_font` |
+
+- **The themes suit different places:** Basil for any restaurant, Espresso for cafés (a latte: khaki white and milky coffee brown, with a thin line of milk foam under the top bar), Indigo for seafood and sushi, Neon (red and black, a red glow under the top bar) for bars.
+- **The font choices are a small row of four buttons**, each name written in its own font (the full name and a short description show on hover).
+- **Text size is a slider** under the fonts, drawn like the one in iPhone settings: a small A, a thin grey track with a tick at each of the five stops, a white round thumb with a soft shadow, a big A, no box around it, and the name of the current stop above it. It is the browser's own range input (styled by `.size-slider` in `globals.css`), so arrow keys, touch and screen readers work as usual.
+- **No flash.** A small script in `<head>` (`THEME_SCRIPT` in `lib/theme.ts`) reads the cookies and sets `class="dark"`, `data-palette`, `data-text` and `data-font` on `<html>` before the page is painted. It only accepts values from the lists in `lib/theme.ts`, so a broken cookie means "default". "Same as this device" keeps following the device when it switches.
+  - The server reads these cookies only on Settings (to mark the current choices), so About, Login and Logged out stay static.
+- **Colours are roles, never raw colours.** Components use roles such as `bg-card`, `text-muted-foreground`, `bg-warning-soft` or `bg-bar`. Each theme in `app/globals.css` is a block of those roles, with a light and a dark version, so a component never needs to know which theme is on. A Settings preview swatch carries `data-palette` itself, so it shows its theme on its own.
+- **A theme never changes a meaning.** The urgent red, the warning amber and the waste chart's two colours are set once for all themes. Only the look changes: background, cards, buttons and links, the top bar, the sales bars.
+- **Text size** changes the base size of the page. Tailwind sizes almost everything in rem, so text, spacing, buttons and chart labels grow together.
+- **Fonts** are loaded with `next/font`, Latin letters only. Plex is preloaded; the others download only when chosen. Headings use their own variable, so "Elegant" changes only the headings. Atkinson Hyperlegible Next has digits of different widths unless asked, so it switches on same-width digits for the whole page; the other three have them already.
+- **Checked by a test** (`tests/appearance.test.ts`), which reads the real stylesheet:
+  - every theme on the list has its light and dark blocks, and back;
+  - no theme redefines a colour with a meaning;
+  - every text colour reaches 4.5:1 against its background, in every theme and mode (the lowest is about 5.5:1).
 
 ## Tests
 
 ```
 cd web
-npm test              # 430 tests (backend and frontend together)
+npm test              # 447 tests (backend and frontend together)
 npm run typecheck
 npm run lint
 ```
@@ -182,7 +199,8 @@ Phase 4 added tests for the logic behind the pages:
 | `recipe-page.test.ts` | Recipe difference and the 10% mark, recipe line counts |
 | `closing-page.test.ts` | Today's counts: newest per ingredient, only today, only this business |
 | `closing-reminder.test.ts` | When the popup and banner show, and where they stay quiet |
-| `theme.test.ts` | The head script, run in a pretend browser |
+| `theme.test.ts` | The head script, run in a pretend browser: mode, theme, text size and font |
+| `appearance.test.ts` | Every colour theme in the real stylesheet (complete, no meaning changed, readable) and every text size step |
 
 Phase 5 added:
 

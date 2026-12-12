@@ -1,15 +1,21 @@
 import type { Metadata } from "next";
-import { Geist_Mono, IBM_Plex_Sans } from "next/font/google";
+import { Atkinson_Hyperlegible_Next, Geist_Mono, IBM_Plex_Sans, Nunito, Playfair_Display } from "next/font/google";
 import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
-// shadcn's globals.css reads the body font from --font-sans, so the font
-// must set that variable. Plex Sans has no variable weights: list the ones used.
+// The fonts on Settings → Appearance. Each gets its own CSS variable, and
+// globals.css picks one by the data-font attribute on <html>. English only, so
+// only the Latin letters are loaded. Plex is the default, so it is preloaded;
+// the others (preload: false) are downloaded only if someone chooses them.
+// Plex Sans has no variable weights: list the ones used.
 const plexSans = IBM_Plex_Sans({
-  variable: "--font-sans",
+  variable: "--font-plex",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
 });
+const nunito = Nunito({ variable: "--font-nunito", subsets: ["latin"], preload: false });
+const atkinson = Atkinson_Hyperlegible_Next({ variable: "--font-atkinson", subsets: ["latin"], preload: false });
+const playfair = Playfair_Display({ variable: "--font-playfair", subsets: ["latin"], preload: false });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -24,11 +30,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // suppressHydrationWarning: the theme script may add class="dark" to <html>
-    // before React starts. That one difference is expected (it is one level deep).
+    // suppressHydrationWarning: the theme script adds class="dark" and the
+    // data-palette, data-text and data-font attributes to <html> before React
+    // starts. That difference is expected (it is one level deep).
     <html
       lang="en"
-      className={`${plexSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${plexSans.variable} ${nunito.variable} ${atkinson.variable} ${playfair.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>

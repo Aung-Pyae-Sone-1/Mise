@@ -27,7 +27,7 @@ export function NavLinks({ showReports }: { showReports: boolean }) {
             href={link.href}
             aria-current={current ? "page" : undefined}
             className={
-              "inline-flex min-h-11 items-center rounded-md px-3 text-[15px] " +
+              "inline-flex min-h-11 items-center rounded-md px-3 text-[0.9375rem] " +
               (current ? "bg-bar-foreground/15 font-semibold text-bar-foreground" : "text-bar-foreground/75 hover:text-bar-foreground")
             }
           >

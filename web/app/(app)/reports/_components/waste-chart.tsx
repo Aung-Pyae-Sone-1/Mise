@@ -27,8 +27,8 @@ export function WasteChart({ bars }: { bars: WasteBar[] }) {
         responsive // follows the width of the card
       >
         <CartesianGrid horizontal={false} stroke="var(--border)" />
-        <XAxis type="number" tickFormatter={baht} tick={{ fill: "var(--muted-foreground)", fontSize: 13 }} stroke="var(--border)" />
-        <YAxis type="category" dataKey="name" width={120} tick={{ fill: "var(--foreground)", fontSize: 14 }} stroke="var(--border)" />
+        <XAxis type="number" tickFormatter={baht} tick={{ fill: "var(--muted-foreground)", fontSize: "0.8125rem" }} stroke="var(--border)" />
+        <YAxis type="category" dataKey="name" width={120} tick={{ fill: "var(--foreground)", fontSize: "0.875rem" }} stroke="var(--border)" />
         <Tooltip
           cursor={{ fill: "var(--muted)" }}
           formatter={(value) => baht(Number(value))}
@@ -40,7 +40,7 @@ export function WasteChart({ bars }: { bars: WasteBar[] }) {
         <Legend
           itemSorter={order}
           formatter={(value) => <span className="text-foreground">{value}</span>}
-          wrapperStyle={{ fontSize: 14 }}
+          wrapperStyle={{ fontSize: "0.875rem" }}
         />
         {/* A 2px line in the card colour keeps the two parts of a bar apart. Both
             parts round their outer end, because either one can be the whole bar. */}

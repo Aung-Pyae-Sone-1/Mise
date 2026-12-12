@@ -88,7 +88,11 @@ export async function OwnerDashboard({ businessId, summary: summaryParams }: { b
                   ))}
                 </tr>
               ))}
-              <tr className="font-semibold">
+            </tbody>
+            {/* The total row in <tfoot>, tinted with the theme's own colour so it stands
+                out in every theme. Text stays above 11:1 on the tint (checked for each theme). */}
+            <tfoot>
+              <tr className="border-t-2 border-primary/40 bg-primary/12 font-semibold">
                 <th scope="row" className="px-5 py-3">Total</th>
                 {weekly.totals.map((t, i) => (
                   <td key={weekly.weeks[i].start} className="px-4 py-3 text-right tabular-nums">
@@ -96,7 +100,7 @@ export async function OwnerDashboard({ businessId, summary: summaryParams }: { b
                   </td>
                 ))}
               </tr>
-            </tbody>
+            </tfoot>
           </table>
         </div>
         <p className="border-t px-5 py-3 text-sm text-muted-foreground">
