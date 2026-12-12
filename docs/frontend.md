@@ -21,7 +21,7 @@ Desktop first. Layouts use flex, grid and percentages with no fixed page widths,
 | About | `/about` | Everyone, no login | The problem, how it works in 3 steps, what it found in the demo bistro, tech stack, "Try the demo" |
 | Login | `/login` | Everyone | Username and password, the demo accounts. One message for every failure |
 | Logged out | `/logged-out` | Everyone | "You have been logged out", with a link to log in |
-| Home | `/` | Owner, staff | Greeting and business day, the closing card during the window, "Needs attention" alerts (with "out of stock or running out" from Phase 6), big buttons to each part. Owner only: the Sales summary card and the dashboard (below) |
+| Home | `/` | Owner, staff | Greeting and business day, the closing card during the window, "Needs attention" alerts (with "out of stock or running out" from Phase 6). Owner only: the Sales summary card and the dashboard (below) |
 | Menu | `/menu` | Both (edit: owner) | Dishes with price, ingredient count and a recipe check; dishes taken off the menu; add a dish. Owner only: a margin column |
 | Dish | `/menu/[id]` | Both (edit: owner) | Recipe table (recipe, learned, difference), banner for lines more than 10% over the recipe, edit/add/remove lines, dish details, "Run recipe learning". Owner only: the cost and margin card |
 | Inventory | `/inventory` | Both | 7-day expiry list, search, "low stock" and "expiring soon" filters, the ingredient table with how long each stock lasts, add an ingredient |
