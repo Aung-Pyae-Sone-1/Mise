@@ -2,7 +2,7 @@
 
 Python in `ml/`: a notebook that builds and grades the method (`01_recipe_learning.ipynb`), and a small FastAPI service that wraps it (`ml/app/`).
 
-Built in Phase 2. Phase 3 connected it to the web app (see [Used by the web app](#used-by-the-web-app)).
+Built in Phase 2. Phase 3 connected recipe learning to the web app, and Phase 6 the forecast (see [Used by the web app](#used-by-the-web-app)). The service itself did not change in Phase 6.
 
 The service never touches the database. The web app sends it rows as JSON and gets results back. Setup is in the [README](../README.md#3-ml-service).
 
@@ -79,6 +79,15 @@ The notebook's data posted to the running API gives the same answers as the note
 5. Saves `learned_qty`, replacing the previous run completely, in one transaction.
 
 If the service is down the route answers 503; if it refuses the data, 422. Either way nothing changes. Through the app the demo data gives 28 saved values with the same drift as the notebook: +13.2% / +11.9% / +19.7%.
+
+**The forecast** (Phase 6) is read by the Inventory, ingredient and home pages ([backend.md](backend.md#forecast)):
+
+1. The web app sends the latest **unbroken** run of days with sales (at most 56 days, active dishes only), because `/forecast` refuses missing days and a missing day filled with 0 would pretend nothing was sold. Fewer than 14 days in a row: no call.
+2. Recipes are the real amount per serving: learned where found, else typed in.
+3. It asks for 14 days (`horizon_days`), starting the day after the last uploaded sales day, with a 5-second timeout.
+4. From the use per ingredient per day, the web app counts the whole days the current stock covers. Under 3 days is the red "will run out" level, a rule, not ML.
+
+If the service is off or refuses the data, the pages say "Forecast unavailable" and still load.
 
 ## Tests
 

@@ -2,7 +2,7 @@
 
 The API of the Next.js app in `web/`: route handlers under `web/app/api/`, with all SQL in `web/lib/queries/`.
 
-Built in Phase 3, extended in Phase 4 (two routes for the pages, two fixes) and Phase 5 (report queries, no new routes), on the database from [db.md](db.md) and the ML service from [ml.md](ml.md). Setup is in the [README](../README.md#4-web-app).
+Built in Phase 3, extended in Phase 4 (two routes for the pages, two fixes), Phase 5 (report queries, no new routes) and Phase 6 (sales summaries, change history, forecast), on the database from [db.md](db.md) and the ML service from [ml.md](ml.md). Setup is in the [README](../README.md#4-web-app).
 
 ## Code layout
 
@@ -13,7 +13,9 @@ Built in Phase 3, extended in Phase 4 (two routes for the pages, two fixes) and 
 | `lib/auth/` | Login check, wrong-password limit, permissions table, `requireUser()` |
 | `lib/validate.ts`, `lib/schemas.ts` | Request body size limits and Zod schemas |
 | `lib/csv.ts`, `lib/sales-csv.ts` | CSV parser and sales file checks |
-| `lib/ml.ts`, `lib/learning.ts` | ML service call and the noise cutoff |
+| `lib/ml.ts`, `lib/learning.ts` | ML service calls (recipe learning, forecast) and the noise cutoff |
+| `lib/llm.ts`, `lib/sales-summary.ts`, `lib/summary-text.ts` | Phase 6: the Claude call, writing a summary, and its facts, template and number check |
+| `lib/forecast.ts` | Phase 6: days of stock left |
 | `auth.ts` | Auth.js setup |
 | `app/api/` | Route handlers |
 | `tests/` | Vitest tests |
@@ -54,7 +56,7 @@ The permissions table lives in one file, `lib/auth/permissions.ts`:
 | `deleteUpload`: delete or replace an upload | Yes | No |
 | `editMenu`: menu items, recipes, recipe learning | Yes | No |
 | `editSettings`: opening hours and closing window | Yes | No |
-| `viewReports`: cost, margin, waste and sales (pages only, see [Reports](#reports)) | Yes | No |
+| `viewReports`: cost, margin, waste and sales (pages), sales summaries, change history | Yes | No |
 | `manageTeam` (no routes yet) | Yes | No |
 
 ## Request checks
@@ -89,12 +91,13 @@ The permissions table lives in one file, `lib/auth/permissions.ts`:
 | `/api/closing-status` | GET | viewDashboard |
 | `/api/expiring` | GET | viewDashboard (batches expiring within 7 days) |
 | `/api/recipe-drift` | GET | viewDashboard (dish lines more than 10% over the recipe, in one request) |
+| `/api/summaries` | POST | viewReports (write the sales summary of one period; Phase 6) |
 
 ## Ingredients, deliveries and menu
 
 - An ingredient's name is stored in lower case (the API lowers it, the database checks it), so "Basil" and "basil" cannot both exist.
 - An ingredient's unit (g, ml, pcs) cannot change after it is created, because old quantities would mean something else.
-- A change to the cost per unit is written to `audit_log`, since staff may change it.
+- Every change to an ingredient's name, cost per unit, minimum, maximum or on/off is written to `audit_log` ([Change history](#change-history)).
 - A delivery (batch) starts full. Without a unit cost, the ingredient's cost is used.
 - A delivery can be deleted only on the day it was received and while nothing has been taken from it. A correction batch (made by a stock count) can never be deleted, because that would rewrite the count's history (409).
 - A recipe line has a typed-in quantity and a learned quantity. Removing the typed-in quantity keeps the line if a learned value exists, otherwise deletes it.
@@ -172,16 +175,93 @@ Every dish on the menu is listed, even with no sales; a dish taken off the menu 
 
 Each rule above was checked by breaking it on purpose and watching a test fail. Where a rule has two guards (other businesses' rows, corrections), both guards were removed together.
 
+## Sales summaries
+
+Added in Phase 6 (feature 9). Our SQL computes every number; Claude only writes the words. The card that shows them is in [frontend.md](frontend.md#sales-summary-card).
+
+**Periods** (`summaryPeriods()` in `lib/queries/summaries.ts`): the newest day with sales; the last 4 **finished** Monday-to-Sunday weeks; the last 3 **finished** calendar months; each with at least one day of sales. A period still running is never offered, because its summary would be out of date the next evening. The route checks the requested period against this list itself.
+
+**Numbers** (`summaryNumbers()`, one statement in named steps):
+
+| Number | Rule |
+|---|---|
+| Sales, servings | Sales = servings × the price on the day of the sale |
+| Compared with | A day with the same weekday one week earlier; a week with the week before; a month with the month before. Compared **per day**, so a 31-day month is fair against a 30-day one |
+| No comparison | Unless **both** periods have sales on every day: a missing upload must never look like a drop |
+| Average per day | Sales ÷ the days that had sales |
+| Best 3, slowest 3 | By sales; by servings among active dishes (0 included), never a best seller |
+| Biggest drops | Up to 3 dishes down at least 10%, from at least 5 servings before (10 for a week, 20 for a month) |
+
+**Writing a summary** (`lib/sales-summary.ts`):
+
+1. Claude's summary of the period already exists: returned, no new call.
+2. The numbers become facts: text such as `"฿72,200"` and `"-20.3%"` (`summaryFacts()`).
+3. Who writes: no key → template (`no_api_key`); 5 Claude calls today already → template (`daily_limit`); Claude fails → template (`api_error`); a number in Claude's text that is not in the facts → template (`number_check`). Otherwise Claude's text.
+4. Saved, unless the sales changed meanwhile.
+
+**The Claude call** (`lib/llm.ts`): `POST https://api.anthropic.com/v1/messages` with plain `fetch`, model `claude-haiku-5-5`, at most 400 output tokens, a 20-second timeout and no retries. The key is `ANTHROPIC_API_KEY` in `web/.env.local`, read on the server only and never logged (only the status code is). Anything other than a finished answer (`stop_reason` `end_turn`), such as an error status or a cut-off text, counts as a failure.
+
+**The number check** (`checkNumbers()`): every number in Claude's text must appear in the facts sent. `฿72,200.00` and `฿72,200` count as the same number. Small plain counts ("the top 3") are allowed, but never as money or a percentage, so "fell 20%" for a fact of 20.3% is refused.
+
+**The daily limit** (`bookClaudeCall()`), one statement, so two requests at once can never both take the last call:
+
+```sql
+INSERT INTO llm_usage (business_id, day, calls) VALUES ($1, business_day($1, now()), 1)
+ON CONFLICT (business_id, day) DO UPDATE SET calls = llm_usage.calls + 1
+ WHERE llm_usage.calls < 5
+RETURNING calls
+```
+
+A row comes back only when a call was booked. Calls are booked before asking Claude, so failed calls count too. About $0.0003 per summary.
+
+**Saving** (`saveSummary()`): in one transaction, take an advisory lock for this business (`pg_advisory_xact_lock(7272, business_id)`), work the numbers out again and save only if they are the same as the ones the text was written from, then `INSERT … ON CONFLICT DO UPDATE … WHERE source = 'template'`: a template may be replaced, Claude's text never.
+
+**Clearing** (`clearSummaries()`): an import, a replace or a delete takes the same lock and deletes, in its own transaction, every summary whose own period or compared period holds a changed day. A day summary uses its day and the same weekday a week earlier, not the days in between.
+
+**The day summary after an upload**: `POST /api/uploads` and `PUT /api/uploads/[id]` write the newest day's summary when the file covers that day (a backfill of older days costs no call). It runs after the sales are committed; a failure is logged and never fails the upload. The upload's answer is unchanged, so staff still see no money.
+
+`POST /api/summaries` with `{ kind, start }` (owner): 201 written, 200 Claude's text existed already, 404 not a period this business may summarise, 409 the sales changed while writing.
+
+## Change history
+
+Added in Phase 6 (feature 11). Rows in `audit_log`, each written **in the same transaction** as its change (`writeAudit()` in `lib/queries/audit.ts`), one per field that really changed:
+
+| Change | Fields | By |
+|---|---|---|
+| Ingredient | name, cost per unit, minimum, maximum, on/off | owner or staff |
+| Dish | name, price, on/off | owner |
+| Sales upload | replaced (old file → new file), deleted | owner |
+
+- Both values come from the database (the row before, and the row `RETURNING` after the change), so comparing the text is enough: a cost typed as `0.42` or `0.4200` is stored as `0.4200` either way and is not logged twice.
+- An upload is described in words (`fixed.csv: 2026-03-10 to 2026-03-11, 5 servings`), because after a delete its row is gone; that is why `entity_id` has no foreign key.
+- Not logged: counts, deliveries and discards (their own tables keep who and when), recipes, opening hours.
+
+`listChanges()` reads 50 rows at a time, newest first, with **keyset paging**: `WHERE (a.at, a.id) < (the last row's at, its id)`. The database jumps straight there with the index `audit_log (business_id, at)`; `OFFSET` would read and throw away every earlier row. `id` breaks ties between rows written in one transaction. A cursor id from another business finds no row, so its page is empty.
+
+## Forecast
+
+Added in Phase 6 (feature 12). Pages read it through `stockForecast()` in `lib/forecast.ts`; there is no new route or table.
+
+1. **History** (`latestSalesRun()`): the latest **unbroken** run of days with sales of active dishes, at most 56 days. The ML service refuses missing days, and filling one with 0 would pretend nothing was sold. Gaps and islands: in an unbroken run, the day minus its row number stays the same, so that value names each run.
+2. **Recipes** (`forecastRecipes()`): the real amount per serving, learned where found, else typed in. Active dishes and ingredients only.
+3. **The ML service** (`forecastUse()` in `lib/ml.ts`, 5-second timeout): the use of each ingredient on each of the next 14 days, from the day after the last uploaded sales day.
+4. **Days of stock left** (`daysOfStock()`): add up the use day by day and count the whole days the current stock covers. In whole thousandths, never JavaScript decimals (`2.007 * 1000` is `2007.0000000000002` in JavaScript). No use at all means no forecast.
+5. **Red** under 3 days (`willRunOut()` in `lib/levels.ts`).
+
+`stockForecast()` never throws: fewer than 14 days in a row, no recipes, no sales, or the service off or refusing the data each give a state the pages explain in words.
+
+Known limits: stock about to expire still counts as usable; no deliveries are assumed; before recipe learning has run, typed-in amounts are used; the forecast starts after the last uploaded sales day, while the stock is today's.
+
 ## Tests
 
 ```
 cd web
-npm test              # 345 tests (backend and frontend together)
+npm test              # 430 tests (backend and frontend together)
 npm run typecheck
 npm run lint
 ```
 
 - Vitest against the real database in `.env.local` (migrations and demo seed needed). Each test file builds two small test businesses, A and B, and removes them afterwards. Business B exists to prove that A can never see or change its rows.
-- Auth.js and the ML service are replaced by stand-ins, so tests can log in as any user and never call the real service.
+- Auth.js, the ML service and the Claude API are replaced by stand-ins, so tests can log in as any user and never call a real service. `vitest.config.mts` removes `ANTHROPIC_API_KEY` after loading `.env.local`, so a real key there is never used by a test.
 - `tests/forbidden-actions.test.ts` finds every API route on disk and checks each one as logged out, disabled, staff and owner against a list of rules. A new route without a rule fails the test by name.
 - Each step's tests were checked by breaking the code on purpose and watching them fail.

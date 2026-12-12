@@ -2,7 +2,7 @@
 
 PostgreSQL 16 with hand-written SQL migrations. There is no ORM: the web app uses the `pg` driver with parameterised queries only.
 
-Built in Phase 1 (migrations `001`–`011`). Phase 3 added `012`–`015` for the backend, Phase 4 added `016`, and Phase 5 added `017`.
+Built in Phase 1 (migrations `001`–`011`). Phase 3 added `012`–`015` for the backend, Phase 4 added `016`, Phase 5 added `017`, and Phase 6 added `018`.
 
 Setup is in the [README](../README.md#1-database).
 
@@ -36,6 +36,7 @@ An applied migration is never edited; a change gets a new numbered file.
 | `015_daily_usage_view` | View `v_daily_usage` | 3 |
 | `016_ingredient_names_lowercase` | Ingredient names in lower case, so "Basil" and "basil" cannot be two ingredients. It stops with a message if two names of one business differ only in capitals | 4 |
 | `017_menu_item_cost_view` | View `v_menu_item_cost`: cost and margin of one serving of each dish | 5 |
+| `018_sales_summaries_per_period` | `sales_summaries` rebuilt per period (day, week, month) and `llm_usage` for the daily Claude limit | 6 |
 
 ## Tables
 
@@ -44,8 +45,8 @@ An applied migration is never edited; a change gets a new numbered file.
 | People | `businesses` (with opening hours), `users` (owner and staff roles), `login_failures` |
 | Stock | `ingredients`, `ingredient_batches` (one row per delivery, with its own expiry date), `stock_counts` (history used to learn recipes), `stock_adjustments` (stock thrown away, lost or corrected) |
 | Menu | `menu_items`, `recipes` (a typed-in quantity and a learned quantity per ingredient) |
-| Sales | `uploads`, `sales`, `sales_summaries` |
-| History | `audit_log` |
+| Sales | `uploads`, `sales`, `sales_summaries` (one AI or template summary per day, week or month), `llm_usage` (Claude calls per day) |
+| History | `audit_log` (the change history: who changed what) |
 
 ## Design choices
 
@@ -111,13 +112,29 @@ Known limit: an ingredient that a dish stopped using still counts at its typed-i
 
 The report queries that take a period (waste, sales) are not views but query functions with parameters; see [backend.md](backend.md#reports).
 
+## Sales summaries (migration 018)
+
+A sales summary belongs to a **period**, not to one upload: the newest day, a finished Monday-to-Sunday week, or a finished calendar month. The old `sales_summaries` from `004` hung on `upload_id` and was never written to by the app, so `018` replaces it. It first **stops with a message if the old table holds any row**, so nothing is thrown away without a person deciding to.
+
+| Column | Rule |
+|---|---|
+| `kind`, `period_start`, `period_end` | A CHECK per kind: a day is one date; a week starts on a Monday and has 7 days; a month runs from the 1st to its last day. `UNIQUE (business_id, kind, period_start)` |
+| `stats_json` | Exactly the facts the text was written from (what Claude was sent) |
+| `source`, `model`, `fallback_reason` | Claude's text names its `model`; a template names why Claude was not used (`no_api_key`, `daily_limit`, `api_error`, `number_check`). A CHECK refuses a row that is half one and half the other |
+
+The period CHECK uses `extract(isodow …)`, `extract(day …)` and `date + interval`, never `date_trunc` on a date: that returns a timestamp *with time zone*, so its answer would depend on the session's time zone.
+
+`llm_usage (business_id, day, calls)`, one row per business per business day, counts Claude calls for the limit of 5 a day. It is counted up with one atomic upsert (see [backend.md](backend.md#sales-summaries)).
+
+`audit_log` was not changed: Phase 6 only writes more rows to it and reads it with keyset paging on the existing index `(business_id, at)` ([backend.md](backend.md#change-history)).
+
 ## Constraint tests
 
 ```
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql        # run from db/
 ```
 
-`db/tests.sql` runs 55 checks. Invalid data must be refused (negative quantities, bad roles, duplicate names, rows linking two businesses, bad opening hours, an ingredient name with a capital letter, a correction batch with an expiry date, and so on) and valid data must be accepted. Each refusal is checked for the right kind of error, so a test cannot pass for the wrong reason. The script stops with `TEST FAILED` if anything unexpected happens, and rolls everything back.
+`db/tests.sql` runs 72 checks. Invalid data must be refused (negative quantities, bad roles, duplicate names, rows linking two businesses, bad opening hours, an ingredient name with a capital letter, a correction batch with an expiry date, a week summary that does not start on a Monday, a template summary without its reason, two Claude-call rows for one day, and so on) and valid data must be accepted. Each refusal is checked for the right kind of error, so a test cannot pass for the wrong reason. The script stops with `TEST FAILED` if anything unexpected happens, and rolls everything back.
 
 ## Demo data (synthetic)
 

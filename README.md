@@ -4,7 +4,7 @@ Restaurant inventory web app that learns how much of each ingredient every menu 
 
 The name comes from *mise en place*, the chef's term for "everything in its place".
 
-Status: in development. Phase 1 (database), Phase 2 (recipe learning and forecast), Phase 3 (backend API), Phase 4 (frontend) and Phase 5 (cost, waste and sales reports) are built. Next is Phase 6: the AI sales summary, the audit log view and the forecast.
+Status: in development. Phase 1 (database), Phase 2 (recipe learning and forecast), Phase 3 (backend API), Phase 4 (frontend), Phase 5 (cost, waste and sales reports) and Phase 6 (AI sales summaries, change history, stock forecast) are built. Next is Phase 7: fresh demo data, deployment, screenshots and a demo video.
 
 ## What it does
 
@@ -13,6 +13,8 @@ Status: in development. Phase 1 (database), Phase 2 (recipe learning and forecas
 - Learns the real quantity of each ingredient per serving from stock and sales history, so it can spot dishes that use more than their recipe says.
 - Shows the owner the cost and margin of each dish, a waste report (stock thrown away or lost, and use beyond the recipes), and sales per dish per week.
 - Reminds staff to upload sales and count stock in a closing window after closing time, and lists batches that expire within 7 days.
+- Writes a short sales summary for the owner with Claude: each new day by itself, finished weeks and months on request. Our SQL computes every number and a number check refuses any number Claude did not get; a template takes over when Claude is not used.
+- Forecasts how many days each ingredient's stock lasts and warns when it will run out, and keeps a change history of who changed what.
 - Two roles, owner and staff, checked on the server for every request.
 - Web pages for all of it: home with alerts and the owner's dashboard, menu and recipes, inventory, daily closing, reports, settings, light and dark mode, and a public About page.
 
@@ -27,10 +29,12 @@ All demo data is **synthetic**: an Italian bistro in Bangkok made by `data/gener
 | Database | PostgreSQL 16, hand-written SQL with the `pg` driver, no ORM |
 | Login | Auth.js v5 (Credentials provider) and bcrypt |
 | ML service | Python, FastAPI, pandas, scipy |
+| AI summaries | Claude API (`claude-haiku-5-5`), called from the server with `fetch` |
 
 ```
 Browser → Next.js (pages, API routes, login, role checks) → PostgreSQL
-                    └──→ FastAPI ML service (recipe learning, forecast)
+                    ├──→ FastAPI ML service (recipe learning, forecast)
+                    └──→ Claude API (sales summary text only)
 ```
 
 Only the Next.js app talks to the database. The ML service receives rows as JSON and never reads the database.
@@ -91,21 +95,21 @@ npm install
 npm run dev                      # http://localhost:3000
 ```
 
-`.env.local` is git-ignored. `ML_SERVICE_URL` points at the ML service from step 3.
+`.env.local` is git-ignored. `ML_SERVICE_URL` points at the ML service from step 3. `ANTHROPIC_API_KEY` is optional: without it, sales summaries are written from a template. The app reads it when it starts.
 
 ## Tests
 
 | Part | Command | Checks |
 |---|---|---|
-| Database | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql` (from `db/`) | 55 constraint tests, rolled back at the end |
+| Database | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql` (from `db/`) | 72 constraint tests, rolled back at the end |
 | ML service | `pytest` (from `ml/`) | 22 tests |
-| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 345 tests |
+| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 430 tests |
 
-The web tests use the database in `web/.env.local`. They need the migrations and the demo seed, create their own small test businesses and remove them afterwards.
+The web tests use the database in `web/.env.local`. They need the migrations and the demo seed, create their own small test businesses and remove them afterwards. They never call the ML service or the Claude API (both are replaced by stand-ins).
 
 ## More detail
 
-- [docs/db.md](docs/db.md): tables, design choices, migrations, business day, daily usage view, cost per dish view, index check
+- [docs/db.md](docs/db.md): tables, design choices, migrations, business day, daily usage view, cost per dish view, sales summaries, index check
 - [docs/ml.md](docs/ml.md): how recipes are learned, results on the demo data, forecast, endpoints
-- [docs/backend.md](docs/backend.md): login, roles, API routes, stock rules, CSV upload, recipe learning in the app, report queries, tests
-- [docs/frontend.md](docs/frontend.md): pages, how a page checks the login, g/kg and money formatting, daily closing, reports and dashboard, charts, the closing reminder, light and dark mode, tests
+- [docs/backend.md](docs/backend.md): login, roles, API routes, stock rules, CSV upload, recipe learning in the app, report queries, sales summaries, change history, forecast, tests
+- [docs/frontend.md](docs/frontend.md): pages, how a page checks the login, g/kg and money formatting, daily closing, reports and dashboard, charts, the sales summary card, the change history page, the forecast on the pages, the closing reminder, light and dark mode, tests

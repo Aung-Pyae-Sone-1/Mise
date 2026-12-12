@@ -1,6 +1,6 @@
 # Frontend (web pages)
 
-The pages of the Next.js app in `web/`. Built in Phase 4 and extended in Phase 5 (the money pages), on the API from [backend.md](backend.md). Setup is in the [README](../README.md#4-web-app).
+The pages of the Next.js app in `web/`. Built in Phase 4 and extended in Phase 5 (the money pages) and Phase 6 (sales summaries, change history, forecast), on the API from [backend.md](backend.md). Setup is in the [README](../README.md#4-web-app).
 
 Desktop first. Layouts use flex, grid and percentages with no fixed page widths, so phone layouts need small changes later, not a rewrite.
 
@@ -21,16 +21,17 @@ Desktop first. Layouts use flex, grid and percentages with no fixed page widths,
 | About | `/about` | Everyone, no login | The problem, how it works in 3 steps, what it found in the demo bistro, tech stack, "Try the demo" |
 | Login | `/login` | Everyone | Username and password, the demo accounts. One message for every failure |
 | Logged out | `/logged-out` | Everyone | "You have been logged out", with a link to log in |
-| Home | `/` | Owner, staff | Greeting and business day, the closing card during the window, "Needs attention" alerts, big buttons to each part. Owner only: the dashboard (below) |
+| Home | `/` | Owner, staff | Greeting and business day, the closing card during the window, "Needs attention" alerts (with "out of stock or running out" from Phase 6), big buttons to each part. Owner only: the Sales summary card and the dashboard (below) |
 | Menu | `/menu` | Both (edit: owner) | Dishes with price, ingredient count and a recipe check; dishes taken off the menu; add a dish. Owner only: a margin column |
 | Dish | `/menu/[id]` | Both (edit: owner) | Recipe table (recipe, learned, difference), banner for lines more than 10% over the recipe, edit/add/remove lines, dish details, "Run recipe learning". Owner only: the cost and margin card |
-| Inventory | `/inventory` | Both | 7-day expiry list, search, "low stock" and "expiring soon" filters, the ingredient table, add an ingredient |
-| Ingredient | `/inventory/[id]` | Both | Batches, add a delivery, record a discard or loss, edit details, history of counts and adjustments |
+| Inventory | `/inventory` | Both | 7-day expiry list, search, "low stock" and "expiring soon" filters, the ingredient table with how long each stock lasts, add an ingredient |
+| Ingredient | `/inventory/[id]` | Both | How long the stock lasts and the forecast use for 7 days, batches, add a delivery, record a discard or loss, edit details, history of counts and adjustments |
 | Daily closing | `/closing` | Both | Tab 1: upload sales (preview, problems, name matching, overlap warning, import) |
 | Count stock | `/closing/count` | Both | Tab 2: every ingredient with an input; corrections or a refusal shown per row |
 | Past uploads | `/closing/uploads` | Both (replace and delete: owner) | Earlier uploads; sales in baht for the owner only |
 | Settings | `/settings` | Both (hours: owner) | Appearance (light, dark, same as this device) and opening hours |
 | Waste report | `/reports` | Owner | Waste (thrown away and lost) and over-use, last 7 or 28 days |
+| Change history | `/reports/history` | Owner | Who changed what: ingredient details, dish names and prices, replaced or deleted uploads |
 
 The three closing pages share one header: the business day, the closing window, a two-job checklist (the same as the home card) and the tabs.
 
@@ -112,6 +113,34 @@ Added in Phase 5. All of it is **owner only**: each page or part checks `can(rol
 - The orange is under 3:1 on white, so every chart has a table with the exact numbers.
 - Text in the legend and hover box uses the text colours; only the small marks are coloured.
 
+## Sales summary card
+
+Added in Phase 6, at the top of the owner's dashboard (`_components/summary-card.tsx`). The rules behind it are in [backend.md](backend.md#sales-summaries).
+
+- **Day / Week / Month** tabs, and for weeks and months the finished periods as pills ("16 Nov to 22 Nov", "November 2026"). All are plain links (`/?summary=week&start=2026-11-16`) with `scroll={false}`, so the page does not jump. `pickSummary()` in `lib/summary-choice.ts` only ever picks a period the server offers; anything else in the address falls back to the newest.
+- The summary is shown as plain text (React escapes it), with who wrote it: "Written by Claude from the sales numbers…" or "Written from a template… because Claude could not be reached".
+- **Generate summary** (no summary yet) and **Try Claude again** (a template) are the only parts that run in the browser (`generate-summary.tsx`). They send `{ kind, start }` and refresh the page. Without a key, the card says to add `ANTHROPIC_API_KEY` and restart instead of offering a button that cannot work. Whether a key is set is checked **now**, so a summary written before the key was added can still be retried.
+- Staff never get the card: it is part of the owner's dashboard, and the API answers them 403.
+
+## Change history page
+
+`/reports/history` (feature 11), a second tab next to Waste (`reports/_components/report-tabs.tsx`). Owner only (`viewReports`); staff are sent to the home page.
+
+- When, who (name and role), what ("Ingredient: Pancetta"), and the change ("Cost per g: ฿0.55 → ฿0.42"), newest first, 50 per page with "Older changes" and "Newest changes" links (`?before=<id>`).
+- `describeChange()` in `lib/change-text.ts` writes each row the way the other pages do: costs like the ingredient page, minimum and maximum in g or kg following the switch, prices in baht. A field it does not know is shown as stored, never hidden.
+
+## Forecast on the pages
+
+Phase 6 (feature 12). The pages call `stockForecast()` on the server ([backend.md](backend.md#forecast)); it never throws.
+
+| Page | Shows |
+|---|---|
+| Inventory | A **Lasts** column ("about 4 days", "under 1 day", "out of stock", "14+ days", "no forecast"). Under 3 days the Status badge is red **Will run out**, which wins over orange "Low". Under the title: "Forecast from sales up to 28 Nov, with the stock on record now." |
+| Ingredient | A **Lasts** figure (red, with "Will run out" written out) and "Forecast use in the next 7 days" |
+| Home | A red alert for everyone: "out of stock or running out", each ingredient with how long it lasts. An ingredient listed there is not repeated under "Below minimum" |
+
+Without the ML service, every page still loads and says "Forecast unavailable"; Inventory falls back to the "Low" badges and home says that "will run out" cannot be checked, rather than staying silent.
+
 ## Closing reminder
 
 `components/closing-reminder.tsx`, in the `(app)` layout, asks `GET /api/closing-status` when a page opens, once a minute, and when the tab comes back into view. It doesn't ask while the tab is hidden.
@@ -136,7 +165,7 @@ Added in Phase 5. All of it is **owner only**: each page or part checks `can(rol
 
 ```
 cd web
-npm test              # 345 tests (backend and frontend together)
+npm test              # 430 tests (backend and frontend together)
 npm run typecheck
 npm run lint
 ```
@@ -164,6 +193,16 @@ Phase 5 added:
 | `sales-dashboard.test.ts` | Last 7 days vs the 7 before, sales per day with 0 days, Monday weeks, which dishes are listed and their order |
 | `format.test.ts`, `page-guard.test.ts` | Plus signs on differences; staff kept out of `viewReports` pages |
 
+Phase 6 added:
+
+| File | What it checks |
+|---|---|
+| `summaries.test.ts`, `summary-text.test.ts` | Summary periods and numbers on hand-made histories, clearing when sales change, the facts, the template and the number check |
+| `sales-summary.test.ts` | Writing a summary with a stand-in Claude: answers, failures, the number check, the daily limit (also 8 requests at once), the lock, the route, the day summary after an upload |
+| `summary-choice.test.ts` | The card's choice from the address bar, and when to offer "Try Claude again" |
+| `audit.test.ts`, `change-text.test.ts` | Which changes write history rows (in the same transaction), keyset paging, other businesses, and the words |
+| `forecast.test.ts` | The latest unbroken run, the real recipe amounts, days of stock left (also the JavaScript decimal trap), the red level, and the service answering, refusing or off |
+
 Each new test was checked by breaking the code on purpose and watching it fail.
 
 Pages themselves are checked by hand, in a browser, as owner and as staff, in light and dark mode: every form, every refusal (for example a staff delete answered 403), and the closing reminder appearing by itself when the window opens.
@@ -178,3 +217,5 @@ Pages themselves are checked by hand, in a browser, as owner and as staff, in li
 - **Time boxes.** The Settings time boxes show 12- or 24-hour time depending on the browser; the saved value is always 24-hour.
 - **A short newest week.** The weekly sales table is sorted by the newest week, which can be very short: on a Monday it holds one day of sales.
 - **Today's costs for past waste.** Waste and over-use are valued at the ingredient's current cost per unit, not the price paid for that delivery.
+- **Forecast and expiry.** Stock about to expire still counts as usable, so an ingredient can show "14+ days" and "expires tomorrow" in the same row; the expiry badge says so.
+- **A key needs a restart.** The app reads `ANTHROPIC_API_KEY` when it starts.
