@@ -5,7 +5,9 @@ import { ExpiryBadge } from "@/components/expiry-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/page-guard";
-import { capitalise, formatClockTime, formatShortDate } from "@/lib/format";
+import { forecastNote, FORECAST_DAYS, stockForecast } from "@/lib/forecast";
+import { capitalise, formatClockTime, formatDaysLeft, formatShortDate } from "@/lib/format";
+import { willRunOut } from "@/lib/levels";
 import { listBatches } from "@/lib/queries/batches";
 import { currentBusinessDay } from "@/lib/queries/business";
 import { listIngredients } from "@/lib/queries/ingredients";
@@ -49,6 +51,9 @@ export default async function IngredientPage({ params }: PageProps<"/inventory/[
 
   const unit = ingredient.unit;
   const show = (qty: string) => formatQuantity(qty, unit, units);
+  // How long the stock lasts (never throws: without the ML service the page still loads).
+  const forecast = ingredient.active ? await stockForecast(user.businessId, [ingredient]) : null;
+  const ahead = forecast?.status === "ok" ? forecast.ingredients.get(id) : undefined;
   const inStock = batches.filter((b) => Number(b.qty_remaining) > 0 && (b.expires_at === null || b.expires_at >= today));
   const expiredOnShelf = batches.filter((b) => Number(b.qty_remaining) > 0 && b.expires_at !== null && b.expires_at < today);
   const olderCount = batches.length - inStock.length - expiredOnShelf.length;
@@ -94,9 +99,16 @@ export default async function IngredientPage({ params }: PageProps<"/inventory/[
             {!ingredient.active && <Badge variant="secondary">Switched off</Badge>}
           </div>
           <p className="text-muted-foreground">Stored in {unit}. Stock leaves out expired batches.</p>
+          {forecast && (
+            <p className="text-sm text-muted-foreground">
+              {ahead && ahead.days_left !== null && `Forecast use in the next 7 days: ${show(ahead.week_use)}. `}
+              {forecastNote(forecast, formatShortDate)}
+            </p>
+          )}
         </div>
         <dl className="flex flex-wrap gap-3">
           <Stat label="In stock" value={show(ingredient.stock)} />
+          {ahead && <Stat label="Lasts" value={formatDaysLeft(ahead.days_left, FORECAST_DAYS, ingredient.stock)} danger={willRunOut(ahead.days_left)} />}
           <Stat label="Minimum" value={ingredient.min_level === null ? "Not set" : show(ingredient.min_level)} />
           <Stat label="Maximum" value={ingredient.max_level === null ? "Not set" : show(ingredient.max_level)} />
           <Stat label={`Cost per ${unit}`} value={ingredient.cost_per_unit === null ? "Not set" : `฿${Number(ingredient.cost_per_unit)}`} />
@@ -196,11 +208,13 @@ export default async function IngredientPage({ params }: PageProps<"/inventory/[
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+// danger: shown in red, with "Will run out" written out (colour is never the only signal).
+function Stat({ label, value, danger = false }: { label: string; value: string; danger?: boolean }) {
   return (
-    <div className="min-w-32 rounded-lg border bg-card px-4 py-2.5">
+    <div className={"min-w-32 rounded-lg border px-4 py-2.5 " + (danger ? "border-destructive/30 bg-destructive/5" : "bg-card")}>
       <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="text-lg font-semibold tabular-nums">{value}</dd>
+      <dd className={"text-lg font-semibold tabular-nums " + (danger ? "text-destructive" : "")}>{value}</dd>
+      {danger && <dd className="text-sm font-medium text-destructive">Will run out</dd>}
     </div>
   );
 }

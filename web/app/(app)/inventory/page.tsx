@@ -3,8 +3,9 @@ import Link from "next/link";
 import { ExpiryBadge } from "@/components/expiry-badge";
 import { Card } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/page-guard";
-import { capitalise } from "@/lib/format";
-import { expiryLevel, isBelowMinimum } from "@/lib/levels";
+import { forecastNote, FORECAST_DAYS, stockForecast } from "@/lib/forecast";
+import { capitalise, formatDaysLeft, formatShortDate } from "@/lib/format";
+import { expiryLevel, isBelowMinimum, willRunOut } from "@/lib/levels";
 import { listExpiringBatches } from "@/lib/queries/batches";
 import { currentBusinessDay } from "@/lib/queries/business";
 import { listIngredients } from "@/lib/queries/ingredients";
@@ -29,16 +30,22 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
   ]);
 
   // Switched-off ingredients are hidden; their history stays in the database.
-  const rows: Row[] = ingredients
-    .filter((i) => i.active)
-    .map((i) => ({
+  const active = ingredients.filter((i) => i.active);
+  // How long the stock lasts. Never throws: without the ML service the page still loads.
+  const forecast = await stockForecast(user.businessId, active);
+  const rows: Row[] = active.map((i) => {
+    const f = forecast.status === "ok" ? forecast.ingredients.get(i.id) : undefined;
+    return {
       id: i.id,
       name: capitalise(i.name),
       stock: formatQuantity(i.stock, i.unit, units),
+      lasts: f ? formatDaysLeft(f.days_left, FORECAST_DAYS, i.stock) : null,
+      runOut: f ? willRunOut(f.days_left) : false,
       min: i.min_level === null ? "Not set" : formatQuantity(i.min_level, i.unit, units),
       low: isBelowMinimum(i.stock, i.min_level),
       nextExpiry: i.next_expiry === null || i.next_expiry_days === null ? null : { date: i.next_expiry, days: i.next_expiry_days },
-    }));
+    };
+  });
 
   // The home page links here with ?filter=low or ?filter=expiring.
   const { filter } = await searchParams;
@@ -52,6 +59,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
           <p className="text-muted-foreground">
             {rows.length} ingredients. Stock leaves out expired batches.
           </p>
+          <p className="text-sm text-muted-foreground">{forecastNote(forecast, formatShortDate)}</p>
         </div>
         <AddIngredientForm units={units} />
       </header>

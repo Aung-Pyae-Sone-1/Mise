@@ -1,4 +1,5 @@
 import { pool, withTransaction } from "@/lib/db";
+import { writeAudit } from "@/lib/queries/audit";
 
 export type Ingredient = {
   id: number;
@@ -69,8 +70,9 @@ export type IngredientPatch = Partial<{
   active: boolean;
 }>;
 
-// Read the row (locked), merge the change, write it back. A cost change also
-// writes an audit_log row, in the same transaction: both are saved, or neither.
+// Read the row (locked), merge the change, write it back. Every field that
+// really changed gets an audit_log row (the change history), in the same
+// transaction: the change and its history are saved together, or neither.
 export async function updateIngredient(businessId: number, userId: number, id: number, patch: IngredientPatch) {
   return withTransaction(async (db) => {
     const { rows } = await db.query<Ingredient>(
@@ -91,17 +93,14 @@ export async function updateIngredient(businessId: number, userId: number, id: n
     );
     const after = updated.rows[0];
 
-    // Compare as numbers: "1.1" and "1.1000" are the same cost.
-    const costChanged =
-      (current.cost_per_unit === null) !== (after.cost_per_unit === null) ||
-      (current.cost_per_unit !== null && Number(current.cost_per_unit) !== Number(after.cost_per_unit));
-    if (costChanged) {
-      await db.query(
-        `INSERT INTO audit_log (business_id, user_id, entity, entity_id, field, old_value, new_value)
-         VALUES ($1, $2, 'ingredient', $3, 'cost_per_unit', $4, $5)`,
-        [businessId, userId, id, current.cost_per_unit, after.cost_per_unit],
-      );
-    }
+    // Only fields that really changed get a row (see writeAudit).
+    await writeAudit(db, businessId, userId, "ingredient", id, [
+      { field: "name", before: current.name, after: after.name },
+      { field: "cost_per_unit", before: current.cost_per_unit, after: after.cost_per_unit },
+      { field: "min_level", before: current.min_level, after: after.min_level },
+      { field: "max_level", before: current.max_level, after: after.max_level },
+      { field: "active", before: current.active, after: after.active },
+    ]);
     return after;
   });
 }

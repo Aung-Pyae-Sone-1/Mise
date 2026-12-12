@@ -102,12 +102,12 @@ describe("ingredients", () => {
     expect(rows).toEqual([{ user_id: w.staffA.id, field: "cost_per_unit", old_value: "1.1000", new_value: "1.2500" }]);
   });
 
-  it("does not log anything when the cost did not change", async () => {
+  it("logs only the fields that really changed (2 and 2.0000 are the same cost)", async () => {
     const created = await newIngredient({ cost_per_unit: "2" });
     as(w.staffA);
     await call(ingredient.PATCH, "PATCH", { id: String(created.id) }, { cost_per_unit: "2.0000", name: "Renamed " + created.id });
-    const { rowCount } = await pool.query("SELECT 1 FROM audit_log WHERE entity_id = $1 AND entity = 'ingredient'", [created.id]);
-    expect(rowCount).toBe(0);
+    const { rows } = await pool.query("SELECT field FROM audit_log WHERE entity_id = $1 AND entity = 'ingredient'", [created.id]);
+    expect(rows).toEqual([{ field: "name" }]);
   });
 
   it("does not let the unit change", async () => {

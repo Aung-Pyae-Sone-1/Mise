@@ -60,6 +60,8 @@ const RULES: Record<string, Rule> = {
   "GET /api/closing-status": "viewDashboard",
   "GET /api/expiring": "viewDashboard",
   "GET /api/recipe-drift": "viewDashboard",
+
+  "POST /api/summaries": "viewReports", // sales summaries hold baht: owner only
 };
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
@@ -123,7 +125,7 @@ describe("the list of routes", () => {
     expect(routes.map((r) => r.key)).toEqual(Object.keys(RULES).sort((a, b) => a.localeCompare(b)));
   });
 
-  it("matches the plan: staff may not touch menu, recipes, upload replace/delete, reports, settings, team", () => {
+  it("matches the plan: staff may not touch menu, recipes, upload replace/delete, reports, summaries, settings, team", () => {
     const staffForbidden = routes.filter((r) => ownerOnly(RULES[r.key])).map((r) => r.key);
     expect(staffForbidden).toEqual([
       "DELETE /api/menu-items/[id]/recipe/[ingredientId]",
@@ -131,6 +133,7 @@ describe("the list of routes", () => {
       "PATCH /api/menu-items/[id]",
       "POST /api/menu-items",
       "POST /api/recipes/learn",
+      "POST /api/summaries",
       "PUT /api/menu-items/[id]/recipe/[ingredientId]",
       "PUT /api/settings/hours",
       "PUT /api/uploads/[id]",

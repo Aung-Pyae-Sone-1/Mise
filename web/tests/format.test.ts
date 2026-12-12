@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  formatBaht, formatBusinessDay, formatClockTime, formatDayAndTime, formatExpiresIn, formatShortDate, formatSignedBaht, withSign,
+  formatBaht, formatBusinessDay, formatClockTime, formatCount, formatDayAndTime, formatExpiresIn, formatMonth, formatShortDate,
+  formatSignedBaht, withSign,
 } from "../lib/format";
 
 describe("formatBusinessDay", () => {
@@ -76,5 +77,27 @@ describe("withSign and formatSignedBaht", () => {
     expect(formatSignedBaht("0.00")).toBe("฿0");
     expect(formatSignedBaht("0")).toBe("฿0");
     expect(formatSignedBaht("0.01")).toBe("+฿0.01");
+  });
+});
+
+describe("formatMonth", () => {
+  it("writes the month and year, never moving to another month", () => {
+    expect(formatMonth("2026-11-01")).toBe("November 2026");
+    expect(formatMonth("2026-01-01")).toBe("January 2026");
+    expect(formatMonth("2026-12-31")).toBe("December 2026");
+  });
+});
+
+describe("formatCount", () => {
+  it("adds thousands commas to whole numbers", () => {
+    expect(formatCount("212")).toBe("212");
+    expect(formatCount(1234)).toBe("1,234");
+    expect(formatCount("1234567")).toBe("1,234,567");
+    expect(formatCount("-5")).toBe("-5");
+  });
+
+  it("refuses anything that is not a whole number", () => {
+    expect(() => formatCount("1.5")).toThrow();
+    expect(() => formatCount("")).toThrow();
   });
 });

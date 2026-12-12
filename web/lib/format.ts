@@ -97,3 +97,30 @@ export function formatSignedBaht(amount: string): string {
   if (text.startsWith("-")) return text;
   return /^-?[0.]+$/.test(amount.trim()) ? text : `+${text}`;
 }
+
+const monthYear = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+// "2026-11-01" -> "November 2026". Read and printed in UTC, like the other dates.
+export function formatMonth(day: string): string {
+  const parts = monthYear.formatToParts(new Date(`${day}T00:00:00Z`));
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("month")} ${get("year")}`;
+}
+
+// A whole number with thousands commas, on the text: "1234" -> "1,234", "-5" stays.
+export function formatCount(count: string | number): string {
+  const text = String(count).trim();
+  if (!/^-?\d+$/.test(text)) throw new Error(`Not a whole number: ${text}`);
+  return text.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+// How long the stock lasts, from days of stock left (lib/forecast.ts):
+// 0 -> "under 1 day" ("out of stock" when there is none at all),
+// 1 -> "about 1 day", 4 -> "about 4 days", the whole forecast (14) -> "14+ days",
+// null -> "no forecast".
+export function formatDaysLeft(daysLeft: number | null, forecastDays: number, stock: string): string {
+  if (daysLeft === null) return "no forecast";
+  if (daysLeft === 0) return /^0+(\.0+)?$/.test(stock.trim()) ? "out of stock" : "under 1 day";
+  if (daysLeft >= forecastDays) return `${forecastDays}+ days`;
+  return `about ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`;
+}

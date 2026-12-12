@@ -1,4 +1,5 @@
 import { pool, withTransaction } from "@/lib/db";
+import { writeAudit } from "@/lib/queries/audit";
 
 export type MenuItem = { id: number; name: string; price: string; active: boolean };
 
@@ -28,8 +29,11 @@ export async function createMenuItem(businessId: number, input: { name: string; 
   return rows[0];
 }
 
+// Name, price or on/off. Every field that really changed gets an audit_log row,
+// in the same transaction (a price change explains a change in margin later).
 export async function updateMenuItem(
   businessId: number,
+  userId: number,
   id: number,
   patch: Partial<{ name: string; price: string; active: boolean }>,
 ) {
@@ -45,7 +49,13 @@ export async function updateMenuItem(
         WHERE id = $1 AND business_id = $2 RETURNING ${COLUMNS}`,
       [id, businessId, next.name, next.price, next.active],
     );
-    return updated.rows[0];
+    const after = updated.rows[0];
+    await writeAudit(db, businessId, userId, "menu_item", id, [
+      { field: "name", before: rows[0].name, after: after.name },
+      { field: "price", before: rows[0].price, after: after.price },
+      { field: "active", before: rows[0].active, after: after.active },
+    ]);
+    return after;
   });
 }
 

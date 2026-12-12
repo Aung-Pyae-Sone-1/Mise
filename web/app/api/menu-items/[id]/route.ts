@@ -16,6 +16,6 @@ export const PATCH = route(async (req, ctx: RouteContext<"/api/menu-items/[id]">
   const user = await requireUser("editMenu");
   const id = parseId((await ctx.params).id);
   const patch = await readBody(req, menuItemPatch);
-  const menuItem = (await updateMenuItem(user.businessId, id, patch)) ?? notFound();
+  const menuItem = (await updateMenuItem(user.businessId, user.id, id, patch)) ?? notFound();
   return Response.json({ menuItem });
 });
