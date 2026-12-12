@@ -11,7 +11,10 @@ import type { UnitChoice } from "@/lib/units";
 // themselves happen in requirePageUser() and in every API route.
 export function TopBar({ user, units }: { user: ActiveUser; units: UnitChoice }) {
   return (
-    <header className="bg-bar text-bar-foreground">
+    // sticky: the bar stays at the top of the screen while the page scrolls under it.
+    // z-40 keeps it above the page content (the closing popup is a <dialog>, which
+    // the browser always draws on top of everything, so it still covers the bar).
+    <header className="sticky top-0 z-40 bg-bar text-bar-foreground">
       <nav aria-label="Main" className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center gap-2 px-6">
         <Link href="/" className="mr-3 py-2 text-xl font-bold tracking-wide text-bar-foreground">
           Mise

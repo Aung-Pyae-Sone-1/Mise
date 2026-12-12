@@ -149,26 +149,6 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         {forecast.status !== "ok" && <p className="text-sm text-muted-foreground">{forecastNote(forecast, formatShortDate)}</p>}
       </section>
 
-      {/* Big buttons to each part. */}
-      <nav aria-label="Parts of Mise" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Link href="/menu" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
-          <span className="text-lg font-semibold">Menu</span>
-          <span className="text-muted-foreground">Dishes, recipes and what each one really uses</span>
-        </Link>
-        <Link href="/inventory" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
-          <span className="text-lg font-semibold">Inventory</span>
-          <span className="text-muted-foreground">Stock, deliveries, discards and expiry</span>
-        </Link>
-        <Link href="/closing" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
-          <span className="text-lg font-semibold">Daily closing</span>
-          <span className="text-muted-foreground">Upload the day&apos;s sales and count the stock</span>
-        </Link>
-        <Link href="/settings" className="flex min-h-28 flex-col gap-1.5 rounded-xl border bg-card p-6 hover:shadow-sm">
-          <span className="text-lg font-semibold">Settings</span>
-          <span className="text-muted-foreground">Light or dark colours, opening hours</span>
-        </Link>
-      </nav>
-
       {/* Money is for the owner only: staff never get these numbers, not even hidden. */}
       {can(user.role, "viewReports") && (
         <OwnerDashboard
