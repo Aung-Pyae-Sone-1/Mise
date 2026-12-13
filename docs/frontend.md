@@ -198,7 +198,7 @@ Four tiles in a neat grid, one of them a basil leaf: "everything in its place", 
 
 ## Tests
 
-From the project folder. `npm test` runs all 468 tests (backend and frontend together).
+From the project folder. `npm test` runs all 476 tests (backend and frontend together).
 
 ```
 cd web

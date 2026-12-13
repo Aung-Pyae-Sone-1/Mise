@@ -13,7 +13,7 @@ Built in Phase 3, extended in Phase 4 (two routes for the pages, two fixes), Pha
 | `lib/auth/` | Login check, wrong-password limit, permissions table, `requireUser()` |
 | `lib/validate.ts`, `lib/schemas.ts` | Request body size limits and Zod schemas |
 | `lib/csv.ts`, `lib/sales-csv.ts` | CSV parser and sales file checks |
-| `lib/ml.ts`, `lib/learning.ts` | ML service calls (recipe learning, forecast) and the noise cutoff |
+| `lib/ml.ts`, `lib/ml-auth.ts`, `lib/learning.ts` | ML service calls (recipe learning, forecast), the Google sign-in for those calls on Cloud Run, and the noise cutoff |
 | `lib/llm.ts`, `lib/sales-summary.ts`, `lib/summary-text.ts` | Phase 6: the Claude call, writing a summary, and its facts, template and number check |
 | `lib/forecast.ts` | Phase 6: days of stock left |
 | `auth.ts` | Auth.js setup |
@@ -257,9 +257,19 @@ Added in Phase 6 (feature 12). Pages read it through `stockForecast()` in `lib/f
 
 Known limits: stock about to expire still counts as usable; no deliveries are assumed; before recipe learning has run, typed-in amounts are used; the forecast starts after the last uploaded sales day, while the stock is today's.
 
+## Calling the private ML service
+
+On Cloud Run the ML service is private: Google lets a call through only if it carries a Google ID token for the web app's own account (the `mise-web` service account, the only one allowed to call it). `mlAuthHeaders()` in `lib/ml-auth.ts` adds that token to both calls:
+
+1. Only on Cloud Run, which sets `K_SERVICE` in every service it runs. Locally and in Docker Compose nothing is added and the ML service is open.
+2. The token comes from Google's metadata server, which only code running inside Cloud Run can reach. No key file exists anywhere.
+3. The token names the service it is for (its "audience"): the ML service's address from `ML_SERVICE_URL`, without a path.
+4. A token lasts one hour. It is kept and reused until under 5 minutes are left, so a page does not wait for the metadata server on every forecast.
+5. No token (the metadata server fails) counts as "service not reachable": recipe learning answers 503, the forecast says "Forecast unavailable". The token is never written to the log.
+
 ## Tests
 
-From the project folder. `npm test` runs all 468 tests (backend and frontend together).
+From the project folder. `npm test` runs all 476 tests (backend and frontend together).
 
 ```
 cd web

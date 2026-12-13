@@ -76,7 +76,7 @@ The notebook's data posted to the running API gives the same answers as the note
 
 1. Reads `v_daily_usage` and daily sales for the business.
 2. Leaves out, and reports, days with negative usage, days without sales, and ingredients with fewer than 28 good days.
-3. Calls `/learn-recipes` (address in `ML_SERVICE_URL`, 60-second timeout).
+3. Calls `/learn-recipes` (address in `ML_SERVICE_URL`, 60-second timeout). On Cloud Run the call carries a Google ID token, because the service is private there ([backend.md](backend.md#calling-the-private-ml-service)).
 4. Applies the 5% noise cutoff.
 5. Saves `learned_qty`, replacing the previous run completely, in one transaction.
 

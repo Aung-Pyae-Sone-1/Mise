@@ -143,7 +143,7 @@ Stop it with Ctrl+C, then `docker compose --profile app down` (the data stays in
 |---|---|---|
 | Database | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql` (from `db/`) | 72 constraint tests, rolled back at the end |
 | ML service | `pytest` (from `ml/`) | 24 tests |
-| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 468 tests |
+| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 476 tests |
 
 The web tests use the database in `web/.env.local`. They need the migrations and the demo seed, create their own small test businesses and remove them afterwards. They never call the ML service or the Claude API (both are replaced by stand-ins).
 
