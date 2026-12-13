@@ -56,6 +56,7 @@ On every logged-in page:
 - The `(app)` layout and each page both call it. React's `cache()` makes it ask the database once per page load.
 - `await connection()` tells Next.js to run it only for a real request, never while building pages ahead of time.
 - Pages under `(app)` set `export const instant = false`: they are made fresh for every request.
+- **`proxy.ts` comes first** (Phase 7). It runs before any page is made: a request for an app page with no Auth.js login cookie at all gets a real `307` to `/login`. Without it, the page would stream its static part first and could only send the browser an empty page that then redirects itself. It only checks that a login cookie is *there* (no database, no decrypting); `requirePageUser()` above stays the real check. The proxy leaves `/api/...` (routes answer 401 as JSON), `/_next/...`, `/login`, `/logged-out`, `/about` and files alone. A login cookie that is there but no longer works still reaches the page, which sends the visitor to `/logged-out`.
 - **Hiding a button is never the security.** Staff don't see owner buttons, but the API refuses them anyway (403), and the tests check that.
 
 **Static pages.** About, Login and Logged out do not depend on the visitor, so Next.js builds them once (`○` in the build output).
@@ -180,7 +181,7 @@ Without the ML service, every page still loads and says "Forecast unavailable"; 
 
 ## Tests
 
-From the project folder. `npm test` runs all 447 tests (backend and frontend together).
+From the project folder. `npm test` runs all 455 tests (backend and frontend together).
 
 ```
 cd web
@@ -197,6 +198,7 @@ Phase 4 added tests for the logic behind the pages:
 | `format.test.ts` | Dates, Bangkok times, "expires in" wording, baht |
 | `levels.test.ts` | Expiry colours and "below minimum" |
 | `page-guard.test.ts` | Who goes to `/login`, `/logged-out` or `/` |
+| `proxy.test.ts` (Phase 7) | Where the proxy runs (every app page, not the public pages, the API or files) and what it does (no login cookie: a 307 to `/login`; a login cookie: through to the page) |
 | `expiring-route.test.ts`, `recipe-drift-route.test.ts` | The two Phase 4 routes |
 | `recipe-page.test.ts` | Recipe difference and the 10% mark, recipe line counts |
 | `closing-page.test.ts` | Today's counts: newest per ingredient, only today, only this business |
@@ -230,7 +232,7 @@ Pages themselves are checked by hand, in a browser, as owner and as staff, in li
 ## Known limits
 
 - **Desktop first.** Phone layouts come later, starting with the count screen.
-- **Logged-out visitors in production.** A logged-out visitor to an app page first gets an empty page shell, which then sends them to the login page. A `proxy.ts` (formerly middleware) could answer with a real redirect; it is left for the deployment phase.
+- **A login cookie that no longer works.** `proxy.ts` gives a visitor with no login cookie a real redirect. A visitor whose cookie is there but no longer works (account switched off, cookie expired) still gets the page's own redirect to `/logged-out`, which in production arrives as an empty page that sends itself on.
 - **Production login setting.** `next start` needs `AUTH_TRUST_HOST=true`, otherwise Auth.js refuses every login.
 - **Reminder needs an open app.** The reminder only works while the app is open in a browser; there are no push notifications.
 - **Per-browser settings.** The g/kg and light/dark choices are per browser, not per account.
