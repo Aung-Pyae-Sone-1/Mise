@@ -87,6 +87,20 @@ The data ends on the day it was generated, so expiry alerts go stale within days
 
 Demo logins: `demo_owner` / `owner123` and `demo_staff` / `staff123`.
 
+What each login can do:
+
+| | Owner | Staff |
+|---|---|---|
+| See stock, menu, alerts and the closing status | Yes | Yes |
+| Add deliveries, count stock, record discards and losses, edit ingredients | Yes | Yes |
+| Upload the day's sales | Yes | Yes |
+| Delete or replace an upload | Yes | No |
+| Edit dishes and recipes, run recipe learning | Yes | No |
+| Change opening hours and the closing window | Yes | No |
+| Money and reports: cost and margin, waste report, dashboard, sales summaries, change history | Yes | No |
+
+The server checks the role on every request, so staff can't reach owner pages or data even by typing the address; details in [docs/backend.md](docs/backend.md#roles-and-checks).
+
 ### 3. ML service
 
 The service runs on http://127.0.0.1:8000, with interactive docs at `/docs`.
