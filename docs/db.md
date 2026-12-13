@@ -147,7 +147,7 @@ It writes three files:
 - `data/sample_sales.csv`: one day of sales to try the upload;
 - `data/answer_key.json`: the true recipes, used only to grade recipe learning.
 
-Loaded seed: 1 business, 2 users, 15 ingredients, 11 menu items, 28 recipe rows, 179 batches, 840 stock counts, 56 uploads, 612 sales.
+Loaded seed: 1 business, 2 users, 15 ingredients, 11 menu items, 28 recipe rows, 178 batches, 840 stock counts, 9 stock adjustments, 56 uploads, 612 sales. The committed seed covers 18 October to 12 December 2026.
 
 ## Index check
 

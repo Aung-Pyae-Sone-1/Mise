@@ -89,9 +89,9 @@ Added in Phase 5. All of it is **owner only**: each page or part checks `can(rol
 
 **Periods.** A "Last 7 days / Last 28 days" switch (`components/period-switch.tsx`) made of plain links (`?days=28`), so the server builds the page and no JavaScript is needed. Every period ends on the last day with uploaded sales, and the page says which day.
 
-**Dish page: Cost and margin.** One serving: price, recipe cost, real cost, margin. The chosen period: servings sold, sales, over-use in words ("฿623.28 more than the recipe"), and the ingredients used (estimated). If an ingredient has no cost per unit, the card names it instead of showing a cost that is too low.
+**Dish page: Cost and margin.** One serving: price, recipe cost, real cost, margin. The chosen period: servings sold, sales, over-use in words ("฿680.63 more than the recipe"), and the ingredients used (estimated). If an ingredient has no cost per unit, the card names it instead of showing a cost that is too low.
 
-**Menu list.** A margin column, for example "฿345.45 (82.3%)", or "No recipe" or "Cost unknown".
+**Menu list.** A margin column, for example "฿345.27 (82.2%)", or "No recipe" or "Cost unknown".
 
 **Waste report (`/reports`).** Two sections with their own totals, never added together:
 - **Waste**: a chart and a table per ingredient (thrown away, lost, baht), biggest first.
@@ -117,7 +117,7 @@ Added in Phase 5. All of it is **owner only**: each page or part checks `can(rol
 
 Added in Phase 6, at the top of the owner's dashboard (`_components/summary-card.tsx`). The rules behind it are in [backend.md](backend.md#sales-summaries).
 
-- **Day / Week / Month** tabs, and for weeks and months the finished periods as pills ("16 Nov to 22 Nov", "November 2026"). All are plain links (`/?summary=week&start=2026-11-16`) with `scroll={false}`, so the page does not jump. `pickSummary()` in `lib/summary-choice.ts` only ever picks a period the server offers; anything else in the address falls back to the newest.
+- **Day / Week / Month** tabs, and for weeks and months the finished periods as pills ("30 Nov to 6 Dec", "November 2026"). All are plain links (`/?summary=week&start=2026-11-30`) with `scroll={false}`, so the page does not jump. `pickSummary()` in `lib/summary-choice.ts` only ever picks a period the server offers; anything else in the address falls back to the newest.
 - The summary is shown as plain text (React escapes it), with who wrote it: "Written by Claude from the sales numbers…" or "Written from a template… because Claude could not be reached".
 - **Generate summary** (no summary yet) and **Try Claude again** (a template) are the only parts that run in the browser (`generate-summary.tsx`). They send `{ kind, start }` and refresh the page. Without a key, the card says to add `ANTHROPIC_API_KEY` and restart instead of offering a button that cannot work. Whether a key is set is checked **now**, so a summary written before the key was added can still be retried.
 - Staff never get the card: it is part of the owner's dashboard, and the API answers them 403.
@@ -135,7 +135,7 @@ Phase 6 (feature 12). The pages call `stockForecast()` on the server ([backend.m
 
 | Page | Shows |
 |---|---|
-| Inventory | A **Lasts** column ("about 4 days", "under 1 day", "out of stock", "14+ days", "no forecast"). Under 3 days the Status badge is red **Will run out**, which wins over orange "Low". Under the title: "Forecast from sales up to 28 Nov, with the stock on record now." |
+| Inventory | A **Lasts** column ("about 4 days", "under 1 day", "out of stock", "14+ days", "no forecast"). Under 3 days the Status badge is red **Will run out**, which wins over orange "Low". Under the title: "Forecast from sales up to 12 Dec, with the stock on record now." |
 | Ingredient | A **Lasts** figure (red, with "Will run out" written out) and "Forecast use in the next 7 days" |
 | Home | A red alert for everyone: "out of stock or running out", each ingredient with how long it lasts. An ingredient listed there is not repeated under "Below minimum" |
 

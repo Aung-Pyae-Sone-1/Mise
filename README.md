@@ -73,7 +73,7 @@ npm run migrate
 
 ### 2. Demo data
 
-Load it into a freshly migrated, empty database. To fix the end date, run `python generate.py --end 2026-11-28` instead.
+Load it into a freshly migrated, empty database. To fix the end date, run `python generate.py --end 2026-12-12` instead.
 
 ```
 cd data

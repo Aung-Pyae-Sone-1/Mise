@@ -161,7 +161,7 @@ Added in Phase 5 for the money pages: cost and margin per dish, the waste report
 - Baht = quantity × the ingredient's current cost per unit. An ingredient without a cost is named, shown in quantities, and left out of the baht totals.
 - The totals come from window functions (`sum() OVER ()`) over the same rounded numbers the rows show, so the rows always add up to the total.
 
-On the committed demo data (all 55 usable days): waste ฿7,141.92 (minced beef ฿5,076.92, parmesan ฿1,190, mascarpone ฿875) and net over-use +฿32,539.33, mostly ribeye beef +6.9%, pancetta +20.2% and minced beef +14.5%. Every other ingredient is between −0.4% and +0.6%.
+On the committed demo data (all 55 usable days): waste ฿7,215.81 (minced beef ฿5,150.81, parmesan ฿1,190, mascarpone ฿875) and net over-use +฿32,780.99, mostly ribeye beef +6.8%, pancetta +20.1% and minced beef +14.4%. Every other ingredient is between −0.4% and +0.6%.
 
 **Sales** (`sales.ts`), all as sales revenue = quantity × the price on the day of the sale:
 
@@ -195,13 +195,13 @@ Added in Phase 6 (feature 9). Our SQL computes every number; Claude only writes 
 **Writing a summary** (`lib/sales-summary.ts`):
 
 1. Claude's summary of the period already exists: returned, no new call.
-2. The numbers become facts: text such as `"฿72,200"` and `"-20.3%"` (`summaryFacts()`).
+2. The numbers become facts: text such as `"฿72,200"` and `"-37.9%"` (`summaryFacts()`).
 3. Who writes: no key → template (`no_api_key`); 5 Claude calls today already → template (`daily_limit`); Claude fails → template (`api_error`); a number in Claude's text that is not in the facts → template (`number_check`). Otherwise Claude's text.
 4. Saved, unless the sales changed meanwhile.
 
 **The Claude call** (`lib/llm.ts`): `POST https://api.anthropic.com/v1/messages` with plain `fetch`, model `claude-haiku-5-5`, at most 400 output tokens, a 20-second timeout and no retries. The key is `ANTHROPIC_API_KEY` in `web/.env.local`, read on the server only and never logged (only the status code is). Anything other than a finished answer (`stop_reason` `end_turn`), such as an error status or a cut-off text, counts as a failure.
 
-**The number check** (`checkNumbers()`): every number in Claude's text must appear in the facts sent. `฿72,200.00` and `฿72,200` count as the same number. Small plain counts ("the top 3") are allowed, but never as money or a percentage, so "fell 20%" for a fact of 20.3% is refused.
+**The number check** (`checkNumbers()`): every number in Claude's text must appear in the facts sent. `฿72,200.00` and `฿72,200` count as the same number. Small plain counts ("the top 3") are allowed, but never as money or a percentage, so "fell 38%" for a fact of 37.9% is refused.
 
 **The daily limit** (`bookClaudeCall()`), one statement, so two requests at once can never both take the last call:
 

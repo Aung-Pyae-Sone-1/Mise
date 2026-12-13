@@ -1,10 +1,10 @@
 {
   "note": "Synthetic data. Answer key for testing recipe learning. The app must never read this file.",
   "window": {
-    "start": "2026-10-04",
-    "end": "2026-11-28"
+    "start": "2026-10-18",
+    "end": "2026-12-12"
   },
-  "sample_csv_day": "2026-11-29",
+  "sample_csv_day": "2026-12-13",
   "recipes": {
     "Ribeye Steak 200 g": {
       "manual": {
@@ -145,28 +145,28 @@
     "extra_deliveries": [
       {
         "ingredient": "mascarpone",
-        "date": "2026-11-20",
+        "date": "2026-12-04",
         "qty": 20000
       },
       {
         "ingredient": "pancetta",
-        "date": "2026-11-25",
+        "date": "2026-12-09",
         "qty": 10000
       },
       {
         "ingredient": "minced beef",
-        "date": "2026-11-22",
+        "date": "2026-12-06",
         "qty": 12000
       }
     ],
     "losses": [
       {
-        "date": "2026-11-14",
+        "date": "2026-11-28",
         "ingredient": "mascarpone",
         "qty": 2500
       },
       {
-        "date": "2026-11-27",
+        "date": "2026-12-11",
         "ingredient": "parmesan",
         "qty": 1400
       }
@@ -174,106 +174,106 @@
   },
   "usage_totals": {
     "ribeye beef": {
-      "expected": 294700.0,
-      "used": 314931.5,
+      "expected": 298300.0,
+      "used": 318621.2,
       "lost": 0.0,
       "discarded": 0.0,
       "unit": "g"
     },
     "minced beef": {
-      "expected": 105840.0,
-      "used": 121079.9,
+      "expected": 107160.0,
+      "used": 122492.2,
       "lost": 0.0,
-      "discarded": 14505.5,
+      "discarded": 14716.6,
       "unit": "g"
     },
     "spaghetti": {
-      "expected": 170100.0,
-      "used": 169514.0,
+      "expected": 172000.0,
+      "used": 171332.6,
       "lost": 0.0,
       "discarded": 0.0,
       "unit": "g"
     },
     "tomato sauce": {
-      "expected": 132300.0,
-      "used": 133054.1,
+      "expected": 133950.0,
+      "used": 134727.6,
       "lost": 0.0,
       "discarded": 0.0,
       "unit": "g"
     },
     "pancetta": {
-      "expected": 49140.0,
-      "used": 59054.6,
+      "expected": 49620.0,
+      "used": 59623.6,
       "lost": 0.0,
       "discarded": 0.0,
       "unit": "g"
     },
     "eggs": {
-      "expected": 2245.0,
-      "used": 2238.0,
+      "expected": 2269.0,
+      "used": 2262.0,
       "lost": 0.0,
       "discarded": 0.0,
       "unit": "pcs"
     },
     "parmesan": {
-      "expected": 29295.0,
-      "used": 29272.5,
+      "expected": 29605.0,
+      "used": 29568.3,
       "lost": 1400.0,
       "discarded": 0.0,
       "unit": "g"
     },
     "mascarpone": {
-      "expected": 60700.0,
-      "used": 60812.8,
+      "expected": 61500.0,
+      "used": 61623.8,
       "lost": 2500.0,
       "discarded": 0.0,
       "unit": "g"
     },
     "butter": {
-      "expected": 20825.0,
-      "used": 20769.5,
+      "expected": 21080.0,
+      "used": 21022.4,
       "lost": 0.0,
       "discarded": 0.0,
       "unit": "g"
     },
     "olive oil": {
-      "expected": 20608.0,
-      "used": 20574.2,
+      "expected": 20862.0,
+      "used": 20824.8,
       "lost": 0.0,
       "discarded": 0.0,
       "unit": "ml"
     },
     "garlic": {
-      "expected": 10304.0,
-      "used": 10290.6,
+      "expected": 10431.0,
+      "used": 10420.9,
       "lost": 0.0,
       "discarded": 0.0,
       "unit": "g"
     },
     "red wine": {
-      "expected": 461250.0,
-      "used": 462300.2,
+      "expected": 466000.0,
+      "used": 467315.0,
       "lost": 0.0,
       "discarded": 0.0,
       "unit": "ml"
     },
     "beer": {
-      "expected": 1060.0,
-      "used": 1059.0,
+      "expected": 1073.0,
+      "used": 1072.0,
       "lost": 0.0,
       "discarded": 0.0,
       "unit": "pcs"
     },
     "coffee beans": {
-      "expected": 32592.0,
-      "used": 32577.9,
+      "expected": 33003.0,
+      "used": 32983.3,
       "lost": 0.0,
       "discarded": 0.0,
       "unit": "g"
     },
     "bottled water": {
-      "expected": 1177.0,
-      "used": 1177.0,
+      "expected": 1193.0,
+      "used": 1193.0,
       "lost": 0.0,
       "discarded": 0.0,
       "unit": "pcs"

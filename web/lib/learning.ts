@@ -8,7 +8,7 @@
 //
 //   share = (quantity per serving x servings sold) / ingredient actually used
 //
-// On the demo data, real recipe lines explain 8.6% or more, noise 1.7% or less.
+// On the demo data, real recipe lines explain 9.0% or more, noise 1.6% or less.
 
 export const MIN_SHARE = 0.05; // keep a learned quantity only if the dish explains 5% or more
 
