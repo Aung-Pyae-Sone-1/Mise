@@ -1,5 +1,6 @@
 import { HttpError } from "@/lib/auth/authorize";
 import type { Learned, SalesRow, UsageRow } from "@/lib/learning";
+import { mlAuthHeaders } from "@/lib/ml-auth";
 
 // The FastAPI service from phase 2. It never sees the database: we send it rows
 // as JSON and get results back.
@@ -15,9 +16,11 @@ export async function learnRecipes(usage: UsageRow[], sales: SalesRow[]): Promis
 
   let res: Response;
   try {
+    // On Cloud Run: a Google ID token, since the ML service is private (lib/ml-auth.ts)
+    const auth = await mlAuthHeaders(base);
     res = await fetch(new URL("/learn-recipes", base), {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...auth },
       body: JSON.stringify({ usage, sales }),
       signal: AbortSignal.timeout(60_000), // never wait for ever
     });
@@ -63,9 +66,10 @@ export async function forecastUse(input: ForecastInput): Promise<ForecastResult 
     return null;
   }
   try {
+    const auth = await mlAuthHeaders(base); // on Cloud Run: the Google ID token
     const res = await fetch(new URL("/forecast", base), {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...auth },
       body: JSON.stringify(input),
       signal: AbortSignal.timeout(5_000),
     });
@@ -76,7 +80,8 @@ export async function forecastUse(input: ForecastInput): Promise<ForecastResult 
     }
     return (await res.json()) as ForecastResult;
   } catch (err) {
-    console.error("Forecast service not reachable:", err instanceof Error ? err.name : "unknown error");
+    // name and message only (e.g. "TimeoutError: ...", or "Error: metadata server answered 500")
+    console.error("Forecast service not reachable:", err instanceof Error ? `${err.name}: ${err.message}` : "unknown error");
     return null;
   }
 }
