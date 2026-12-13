@@ -91,7 +91,9 @@ If the service is off or refuses the data, the pages say "Forecast unavailable" 
 
 ## Tests
 
+From the project folder. `pytest` runs 22 tests.
+
 ```
 cd ml
-pytest            # 22 tests
+pytest
 ```

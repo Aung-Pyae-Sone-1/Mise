@@ -180,9 +180,11 @@ Without the ML service, every page still loads and says "Forecast unavailable"; 
 
 ## Tests
 
+From the project folder. `npm test` runs all 447 tests (backend and frontend together).
+
 ```
 cd web
-npm test              # 447 tests (backend and frontend together)
+npm test
 npm run typecheck
 npm run lint
 ```

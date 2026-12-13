@@ -254,9 +254,11 @@ Known limits: stock about to expire still counts as usable; no deliveries are as
 
 ## Tests
 
+From the project folder. `npm test` runs all 447 tests (backend and frontend together).
+
 ```
 cd web
-npm test              # 447 tests (backend and frontend together)
+npm test
 npm run typecheck
 npm run lint
 ```

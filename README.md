@@ -51,26 +51,36 @@ Only the Next.js app talks to the database. The ML service receives rows as JSON
 
 ## Set up locally
 
-You need Docker, Node 22 or newer, Python 3 and `psql`.
+You need Docker, Node 22 or newer, Python 3 and `psql`. Run each block below from the project folder.
+
+**`psql` needs `DATABASE_URL`.** The `psql` commands read the database address from `DATABASE_URL`, which lives in `.env` (and the same address in `web/.env.local`). A new terminal does not know it, and `psql` then asks for a password. In each new terminal, load it once from the project folder; the value is not printed:
+
+```
+export $(grep '^DATABASE_URL=' .env)
+```
 
 ### 1. Database
 
+After copying `.env.example`, set a real password in `.env` (the file is git-ignored). Postgres runs in the container "mise_db" on port 5433, and `npm run migrate` applies `db/migrations/*.sql` in order.
+
 ```
-cp .env.example .env            # then set a real password (the file is git-ignored)
-docker compose up -d            # Postgres in the container "mise_db" on port 5433
+cp .env.example .env
+docker compose up -d
 cd db
 npm install
-npm run migrate                 # applies db/migrations/*.sql in order
+npm run migrate
 ```
 
 ### 2. Demo data
+
+Load it into a freshly migrated, empty database. To fix the end date, run `python generate.py --end 2026-11-28` instead.
 
 ```
 cd data
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python generate.py                              # use --end 2026-11-28 to fix the end date
-psql "$DATABASE_URL" -f ../db/seeds/001_demo.sql  # into a freshly migrated, empty database
+python generate.py
+psql "$DATABASE_URL" -f ../db/seeds/001_demo.sql
 ```
 
 The data ends on the day it was generated, so expiry alerts go stale within days. Regenerate and reload it before a demo.
@@ -79,20 +89,24 @@ Demo logins: `demo_owner` / `owner123` and `demo_staff` / `staff123`.
 
 ### 3. ML service
 
+The service runs on http://127.0.0.1:8000, with interactive docs at `/docs`.
+
 ```
 cd ml
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload    # http://127.0.0.1:8000, interactive docs at /docs
+uvicorn app.main:app --reload
 ```
 
 ### 4. Web app
 
+After copying, set `DATABASE_URL` and `AUTH_SECRET` in `.env.local` (make a secret with `openssl rand -base64 33`). The app runs on http://localhost:3000.
+
 ```
 cd web
-cp .env.example .env.local       # set DATABASE_URL and AUTH_SECRET (openssl rand -base64 33)
+cp .env.example .env.local
 npm install
-npm run dev                      # http://localhost:3000
+npm run dev
 ```
 
 `.env.local` is git-ignored. `ML_SERVICE_URL` points at the ML service from step 3. `ANTHROPIC_API_KEY` is optional: without it, sales summaries are written from a template. The app reads it when it starts.

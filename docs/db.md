@@ -130,8 +130,10 @@ The period CHECK uses `extract(isodow …)`, `extract(day …)` and `date + inte
 
 ## Constraint tests
 
+Run from `db/`, with `DATABASE_URL` loaded in the terminal (see the [README](../README.md#set-up-locally)):
+
 ```
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql        # run from db/
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql
 ```
 
 `db/tests.sql` runs 72 checks. Invalid data must be refused (negative quantities, bad roles, duplicate names, rows linking two businesses, bad opening hours, an ingredient name with a capital letter, a correction batch with an expiry date, a week summary that does not start on a Monday, a template summary without its reason, two Claude-call rows for one day, and so on) and valid data must be accepted. Each refusal is checked for the right kind of error, so a test cannot pass for the wrong reason. The script stops with `TEST FAILED` if anything unexpected happens, and rolls everything back.
