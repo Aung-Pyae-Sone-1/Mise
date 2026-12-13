@@ -1,0 +1,65 @@
+# Rebuilds the live demo database every night, so its dates, expiry alerts and
+# forecast stay current and visitors' changes are undone.
+# 03:00 in Bangkok = 20:00 UTC (GitHub runs schedules in UTC). Also startable by
+# hand from the Actions tab ("Run workflow"). Scheduled runs only happen from the
+# default branch (main).
+name: Reset demo data
+
+on:
+  schedule:
+    - cron: "0 20 * * *"
+  workflow_dispatch:
+
+# Never two resets at the same time.
+concurrency:
+  group: reset-demo
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  reset:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # Neon's DIRECT connection (not the pooled one): the migration runner holds a
+      # session lock. Stored as a repository secret; GitHub hides it in the logs.
+      DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL_DIRECT }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Check the secret is set
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "The repository secret DEMO_DATABASE_URL_DIRECT is not set." >&2
+            exit 1
+          fi
+
+      - name: Install psql if missing
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+
+      # The new data is made first, before the database is touched.
+      - name: Generate the demo data, ending yesterday in Bangkok
+        working-directory: data
+        run: |
+          pip install -r requirements.txt
+          python generate.py --end "$(TZ=Asia/Bangkok date -d yesterday +%F)"
+
+      - name: Apply new migrations
+        working-directory: db
+        run: |
+          npm ci --omit=dev
+          node migrate.js
+
+      - name: Replace the demo data (one transaction)
+        working-directory: db
+        run: psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f reset_demo.sql
