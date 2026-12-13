@@ -156,7 +156,7 @@ Loaded seed: 1 business, 2 users, 15 ingredients, 11 menu items, 28 recipe rows,
 | | With index | Without index |
 |---|---|---|
 | Plan | Index Scan | Parallel Seq Scan |
-| Execution time | 0.06 ms | 12.6 ms |
-| Pages read | 41 | 4,246 |
+| Execution time | 0.085 ms | 20.2 ms |
+| Pages read | 7 | 5,139 |
 
-That is about 220 times faster. Reproduce it with `psql "$DATABASE_URL" -f explain_demo.sql` from `db/`.
+That is about 240 times faster. Pages read are the `Buffers` at the top of each plan (planning not counted); all of them were already in memory (`shared hit`), so these are warm timings on a laptop. Reproduce it with `psql "$DATABASE_URL" -f explain_demo.sql` from `db/`.
