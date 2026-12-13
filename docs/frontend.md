@@ -36,7 +36,7 @@ Desktop first. Layouts use flex, grid and percentages with no fixed page widths,
 The three closing pages share one header: the business day, the closing window, a two-job checklist (the same as the home card) and the tabs.
 
 On every logged-in page:
-- **Top bar:** Mise (home), Menu, Inventory, Closing, Reports (owner only), Settings, About; the g/kg switch; the user's name, role and Log out.
+- **Top bar:** the Mise logo and name (home), Menu, Inventory, Closing, Reports (owner only), Settings, About; the g/kg switch; the user's name, role and Log out.
 - **Closing reminder:** see below.
 
 ## How a page works
@@ -180,6 +180,21 @@ Without the ML service, every page still loads and says "Forecast unavailable"; 
   - every theme on the list has its light and dark blocks, and back;
   - no theme redefines a colour with a meaning;
   - every text colour reaches 4.5:1 against its background, in every theme and mode (the lowest is about 5.5:1).
+
+## Logo
+
+Four tiles in a neat grid, one of them a basil leaf: "everything in its place", the meaning of *mise en place*. Chosen from five options on 13 Dec 2026.
+
+| Where | File | Colours |
+|---|---|---|
+| Top bar, login and About pages | `components/logo.tsx` (inline SVG) | From the page: the tiles take the text colour, the leaf a mix of that and the theme colour, so the logo follows every colour theme in light and dark (`.logo-on-bar`, `.logo-on-page` in `globals.css`) |
+| Browser tab | `app/icon.svg` | Fixed: white tiles and a light green leaf on a Basil green square |
+| Phone home screen | `app/apple-icon.png` (180 × 180) | The same, full square (the phone rounds the corners) |
+| Link preview | `app/opengraph-image.png` (1200 × 630) and `opengraph-image.alt.txt` | The icon, the name and one line about the app, on the dark top-bar colour |
+
+- Next.js finds these files by name and adds the right `<link>` and `<meta>` tags itself.
+- The link preview needs the site's full address: set `SITE_URL` when deploying (`metadataBase` in `app/layout.tsx`). Without it, the address falls back to `http://localhost:3000`.
+- `proxy.ts` lets every path with a dot through, so these files load for logged-out visitors and link-preview robots too.
 
 ## Tests
 

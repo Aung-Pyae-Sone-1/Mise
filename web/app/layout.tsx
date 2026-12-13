@@ -23,7 +23,10 @@ const geistMono = Geist_Mono({
 });
 
 // "%s · Mise": each page sets its own title, for example "Log in · Mise".
+// metadataBase: the site's own address, so the link preview image
+// (app/opengraph-image.png) gets a full URL. Set SITE_URL when deploying.
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.SITE_URL ?? "http://localhost:3000"),
   title: { default: "Mise", template: "%s · Mise" },
   description: "Restaurant inventory that learns how much of each ingredient every dish really uses.",
 };

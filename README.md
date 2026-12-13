@@ -1,3 +1,5 @@
+<p><img src="web/app/icon.svg" width="72" height="72" alt="Mise logo: four tiles, one of them a basil leaf"></p>
+
 # Mise
 
 Restaurant inventory web app that learns how much of each ingredient every menu item really uses, then shows cost, waste and expiry alerts.

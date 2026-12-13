@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LogoMark } from "@/components/logo";
 import { LoginForm } from "./_components/login-form";
 
 export const metadata: Metadata = { title: "Log in" };
@@ -10,7 +11,12 @@ export default function LoginPage() {
   return (
     <div className="flex flex-1 flex-col">
       <header className="mx-auto flex w-full max-w-5xl items-center px-6 py-5">
-        <span className="text-xl font-bold tracking-wide">Mise</span>
+        <span className="inline-flex items-center gap-2.5 text-xl font-bold tracking-wide">
+          <span className="logo-on-page inline-flex">
+            <LogoMark size={28} />
+          </span>
+          Mise
+        </span>
         <Link href="/about" className="ml-auto inline-flex min-h-11 items-center text-[0.9375rem] text-primary hover:underline">
           What is Mise?
         </Link>
