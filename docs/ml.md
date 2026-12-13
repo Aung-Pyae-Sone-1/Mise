@@ -63,6 +63,8 @@ The holiday factor is estimated from the history (1.31 on the demo data; the gen
 | `POST /forecast` | Sales history, recipes, `horizon_days` (1 to 60, default 7) | The `holiday_factor` used, and for each future day: whether it is a holiday, forecast sales per item, forecast need per ingredient |
 
 The service refuses bad data with a 422 and a plain message.
+
+The interactive pages (`/docs`, `/redoc`, `/openapi.json`) are on by default and off when `MISE_ENV=production`, which the Docker image sets: the live service shows no list of its endpoints.
 - `/learn-recipes`: under 28 days of usage, duplicate usage rows, usage days without sales, negative or non-numeric values. It does not check for missing days.
 - `/forecast`: under 14 days of sales, missing days, duplicate recipe rows, negative or non-numeric values.
 
@@ -91,7 +93,7 @@ If the service is off or refuses the data, the pages say "Forecast unavailable" 
 
 ## Tests
 
-From the project folder. `pytest` runs 22 tests.
+From the project folder. `pytest` runs 24 tests (needs `requirements-dev.txt`).
 
 ```
 cd ml

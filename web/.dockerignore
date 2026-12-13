@@ -1,0 +1,11 @@
+# Kept out of the image (and out of what Docker reads while building).
+# .env files above all: secrets are given to the running container, never built in.
+.env
+.env.*
+node_modules
+.next
+tests
+coverage
+*.tsbuildinfo
+Dockerfile
+.dockerignore

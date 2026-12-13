@@ -1,3 +1,9 @@
+# Two ways to use this file (run from the project folder):
+#   docker compose up -d                       only Postgres, for local development (npm run dev)
+#   docker compose --profile app up --build    the whole app in containers: Postgres, the
+#                                              setup, the ML service and the web app
+# Values come from .env (git-ignored); see .env.example.
+
 services:
   db:
     image: postgres:16
@@ -11,6 +17,56 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - mise_pgdata:/var/lib/postgresql/data
+    # "ready" = Postgres accepts connections; the setup below waits for it
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Runs once and stops: migrations, then the demo seed if the database has none.
+  setup:
+    profiles: ["app"]
+    build: ./db
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  # No ports: only the web app reaches it, on Compose's own network (as on Cloud Run).
+  ml:
+    profiles: ["app"]
+    build: ./ml
+    restart: unless-stopped
+
+  web:
+    profiles: ["app"]
+    build:
+      context: ./web
+      args:
+        SITE_URL: http://localhost:3001
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      AUTH_TRUST_HOST: "true"
+      # The address the browser uses. Inside the container the server only knows
+      # itself as 0.0.0.0:8080, so without this Auth.js sends the browser there
+      # after logging in or out ("site can't be reached").
+      AUTH_URL: http://localhost:3001
+      ML_SERVICE_URL: http://ml:8080
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SITE_URL: http://localhost:3001
+    # localhost:3001 on your computer, so it never clashes with npm run dev on 3000
+    ports:
+      - "127.0.0.1:3001:8080"
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      ml:
+        condition: service_started
 
 volumes:
   mise_pgdata:

@@ -1,14 +1,9 @@
-pandas
-numpy
-scipy
-sqlalchemy
-psycopg2-binary
-python-dotenv
-jupyterlab
-ipykernel
-
-holidays
-fastapi
-uvicorn
-httpx2
-pytest
+# The ML service only: this is what the Docker image installs.
+# Pinned to the versions the service was tested with, so the image runs the same code.
+# For the notebook and the tests as well: pip install -r requirements-dev.txt
+fastapi==0.165.0
+uvicorn==0.55.0
+pandas==3.1.1
+numpy==2.5.5
+scipy==1.18.1
+holidays==0.109

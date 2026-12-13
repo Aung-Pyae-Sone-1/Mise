@@ -105,12 +105,12 @@ The server checks the role on every request, so staff can't reach owner pages or
 
 ### 3. ML service
 
-The service runs on http://127.0.0.1:8000, with interactive docs at `/docs`.
+The service runs on http://127.0.0.1:8000, with interactive docs at `/docs`. `requirements-dev.txt` installs the service plus the notebook and the tests; `requirements.txt` alone is the service (what the Docker image installs).
 
 ```
 cd ml
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 uvicorn app.main:app --reload
 ```
 
@@ -127,12 +127,22 @@ npm run dev
 
 `.env.local` is git-ignored. `ML_SERVICE_URL` points at the ML service from step 3. `ANTHROPIC_API_KEY` is optional: without it, sales summaries are written from a template. The app reads it when it starts.
 
+### Or: run everything with Docker
+
+Instead of steps 3 and 4, Docker Compose can run the whole app in containers: Postgres, a one-off setup (migrations, then the demo seed if the database has no demo business yet), the ML service and the web app. It uses the same database volume as step 1, so data already there is kept. Set `AUTH_SECRET` in `.env` first (`ANTHROPIC_API_KEY` is optional, as above). The app runs on http://localhost:3001, so it never clashes with `npm run dev` on 3000.
+
+```
+docker compose --profile app up --build
+```
+
+Stop it with Ctrl+C, then `docker compose --profile app down` (the data stays in the volume). In the containers the ML service has no `/docs` page (`MISE_ENV=production`) and is not reachable from your computer, only from the web app.
+
 ## Tests
 
 | Part | Command | Checks |
 |---|---|---|
 | Database | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql` (from `db/`) | 72 constraint tests, rolled back at the end |
-| ML service | `pytest` (from `ml/`) | 22 tests |
+| ML service | `pytest` (from `ml/`) | 24 tests |
 | Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 468 tests |
 
 The web tests use the database in `web/.env.local`. They need the migrations and the demo seed, create their own small test businesses and remove them afterwards. They never call the ML service or the Claude API (both are replaced by stand-ins).
