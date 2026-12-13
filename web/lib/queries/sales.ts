@@ -75,7 +75,9 @@ export const WEEKS_SHOWN = 5; // the current week and the 4 before it
 // Sales revenue per dish per week, Monday to Sunday (Postgres weeks start on
 // Monday). Every active dish is listed, even with no sales, so a dish that
 // stopped selling is seen; a dish taken off the menu only if it sold in these
-// weeks. Sorted by the latest week, best first. null: no sales uploaded yet.
+// weeks. Sorted by the last FULL week, best first: the newest week can hold
+// only one day (on a Monday), and one day is too little to rank dishes by.
+// null: no sales uploaded yet.
 export async function weeklyDishSales(businessId: number): Promise<WeeklyDishSales | null> {
   const { rows } = await pool.query<{
     menu_item_id: number; name: string; active: boolean;
@@ -108,12 +110,15 @@ export async function weeklyDishSales(businessId: number): Promise<WeeklyDishSal
          LEFT JOIN sold s ON s.menu_item_id = d.id AND s.week_start = w.start
      )
      SELECT g.*,
-            -- window functions: all dishes of the same week, and each dish's latest week (to sort by)
+            -- window functions: all dishes of the same week, and each dish's sales in the
+            -- last full week (to sort by): the newest week with 7 days, the latest if none has
             sum(g.sales) OVER (PARTITION BY g.week_start) AS week_total,
-            max(g.sales) FILTER (WHERE g.week_start = (SELECT max(start) FROM weeks))
-              OVER (PARTITION BY g.menu_item_id) AS latest
+            max(g.sales) FILTER (WHERE g.week_start = COALESCE(
+                (SELECT max(start) FROM weeks WHERE "end" = start + 6),
+                (SELECT max(start) FROM weeks)))
+              OVER (PARTITION BY g.menu_item_id) AS sort_sales
        FROM grid g
-      ORDER BY latest DESC, g.name, g.week_start`,
+      ORDER BY sort_sales DESC, g.name, g.week_start`,
     [businessId, WEEKS_SHOWN],
   );
   if (rows.length === 0) return null;

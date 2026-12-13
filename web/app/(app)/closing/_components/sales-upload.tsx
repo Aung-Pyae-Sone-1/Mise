@@ -170,6 +170,17 @@ export function SalesUpload({ dishes, replacing, onDone }: { dishes: Dish[]; rep
           }}
         />
       </label>
+      {!replacing && (
+        // A plain link to the route: the browser sends the login cookie and saves the file.
+        // Outside the <label>, so clicking it never opens the file chooser.
+        <p className="-mt-2 text-sm text-muted-foreground">
+          No file at hand?{" "}
+          <a href="/api/uploads/sample" download className="font-medium text-primary underline-offset-4 hover:underline">
+            Download a sample file for today
+          </a>
+          , made from the sales of the same weekday last week.
+        </p>
+      )}
 
       {pending && <p className="text-muted-foreground" role="status">Checking…</p>}
       {error && (

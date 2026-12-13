@@ -26,7 +26,7 @@ Desktop first. Layouts use flex, grid and percentages with no fixed page widths,
 | Dish | `/menu/[id]` | Both (edit: owner) | Recipe table (recipe, learned, difference), banner for lines more than 10% over the recipe, edit/add/remove lines, dish details, "Run recipe learning". Owner only: the cost and margin card |
 | Inventory | `/inventory` | Both | 7-day expiry list, search, "low stock" and "expiring soon" filters, the ingredient table with how long each stock lasts, add an ingredient |
 | Ingredient | `/inventory/[id]` | Both | How long the stock lasts and the forecast use for 7 days, batches, add a delivery, record a discard or loss, edit details, history of counts and adjustments |
-| Daily closing | `/closing` | Both | Tab 1: upload sales (preview, problems, name matching, overlap warning, import) |
+| Daily closing | `/closing` | Both | Tab 1: upload sales (preview, problems, name matching, overlap warning, import), and a sample file for today |
 | Count stock | `/closing/count` | Both | Tab 2: every ingredient with an input; corrections or a refusal shown per row |
 | Past uploads | `/closing/uploads` | Both (replace and delete: owner) | Earlier uploads; sales in baht for the owner only |
 | Settings | `/settings` | Both (hours: owner) | Opening hours first, then Appearance: light or dark, 4 colour themes, text size and font |
@@ -77,6 +77,8 @@ On every logged-in page:
 1. **Preview:** the server checks every row and saves nothing. The page shows rows and days, problems with row numbers, names the menu doesn't know (each with a list of dishes, suggestions first), and a warning when those days were already uploaded.
 2. **Import:** enabled only when there are no problems and every name has a dish. The server checks everything again and saves all rows or none.
 
+Under the drop area: "No file at hand? **Download a sample file for today**, made from the sales of the same weekday last week" (Phase 7). A plain link to `GET /api/uploads/sample` ([backend.md](backend.md#sales-csv-upload)); the browser sends the login cookie and saves the file. It sits outside the drop area's `<label>`, so clicking it never opens the file chooser, and it is not shown when the owner replaces an old upload.
+
 **Stock count.**
 - The recorded stock is **not** shown before counting, because a count that starts from the expected number tends to copy it.
 - Each filled box is saved with its own request, so one refused count never undoes the others.
@@ -101,7 +103,7 @@ Added in Phase 5. All of it is **owner only**: each page or part checks `can(rol
 **Home: the owner's dashboard.** Under the existing home content:
 - tiles for sales of the last 7 days (with the change against the 7 days before), waste and net over-use; the last two open the waste report;
 - a chart of sales per day for the last 28 days;
-- sales per dish per week: Monday to Sunday, this week marked "so far, N days", the 4 weeks before it, a total row (in the table footer, tinted with the theme colour so it stands out), sorted by the latest week. Dishes taken off the menu are marked.
+- sales per dish per week: Monday to Sunday, this week marked "so far, N days", the 4 weeks before it, a total row (in the table footer, tinted with the theme colour so it stands out), sorted by the last full week (Phase 7): the newest week while it is complete, otherwise the week before, because on a Monday the newest week holds only one day. Dishes taken off the menu are marked.
 
 **Charts.** Two Recharts charts, the only parts of these pages that run in the browser (for the hover details):
 
@@ -181,7 +183,7 @@ Without the ML service, every page still loads and says "Forecast unavailable"; 
 
 ## Tests
 
-From the project folder. `npm test` runs all 455 tests (backend and frontend together).
+From the project folder. `npm test` runs all 468 tests (backend and frontend together).
 
 ```
 cd web
@@ -212,7 +214,8 @@ Phase 5 added:
 |---|---|
 | `menu-cost.test.ts` | The cost view (recipe and real cost, missing costs, no recipe, price 0), the report period, one dish in a period |
 | `waste-report.test.ts` | Waste and over-use on a hand-made history: only counted days, no corrections, no cost, totals, other businesses |
-| `sales-dashboard.test.ts` | Last 7 days vs the 7 before, sales per day with 0 days, Monday weeks, which dishes are listed and their order |
+| `sales-dashboard.test.ts` | Last 7 days vs the 7 before, sales per day with 0 days, Monday weeks, which dishes are listed and their order (by the last full week from Phase 7) |
+| `upload-sample.test.ts` (Phase 7) | Today's sample file: copied from the same weekday a week earlier (or the newest earlier day), dishes on the menu only, quoted names, passes the upload checks, staff allowed, 404 without sales; CSV writing and formula protection |
 | `format.test.ts`, `page-guard.test.ts` | Plus signs on differences; staff kept out of `viewReports` pages |
 
 Phase 6 added:
@@ -237,7 +240,6 @@ Pages themselves are checked by hand, in a browser, as owner and as staff, in li
 - **Reminder needs an open app.** The reminder only works while the app is open in a browser; there are no push notifications.
 - **Per-browser settings.** The g/kg and light/dark choices are per browser, not per account.
 - **Time boxes.** The Settings time boxes show 12- or 24-hour time depending on the browser; the saved value is always 24-hour.
-- **A short newest week.** The weekly sales table is sorted by the newest week, which can be very short: on a Monday it holds one day of sales.
 - **Today's costs for past waste.** Waste and over-use are valued at the ingredient's current cost per unit, not the price paid for that delivery.
 - **Forecast and expiry.** Stock about to expire still counts as usable, so an ingredient can show "14+ days" and "expires tomorrow" in the same row; the expiry badge says so.
 - **A key needs a restart.** The app reads `ANTHROPIC_API_KEY` when it starts.

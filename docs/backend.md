@@ -86,6 +86,7 @@ The permissions table lives in one file, `lib/auth/permissions.ts`:
 | `/api/recipes/learn` | POST | editMenu |
 | `/api/uploads` | GET / POST | viewDashboard / uploadSales |
 | `/api/uploads/preview` | POST | uploadSales |
+| `/api/uploads/sample` | GET | uploadSales (today's sample sales file, a CSV download; Phase 7) |
 | `/api/uploads/[id]` | GET / PUT, DELETE | viewDashboard / deleteUpload |
 | `/api/settings/hours` | GET / PUT | viewDashboard / editSettings |
 | `/api/closing-status` | GET | viewDashboard |
@@ -132,6 +133,10 @@ Format: `date, item_name, quantity`, optional `price`, columns in any order. The
 - `sales.unit_price` is the CSV price, otherwise the menu price at import.
 - Replace (`PUT`, owner only) keeps the upload's id and swaps its sales. Delete removes the upload with its sales.
 
+**Today's sample file** (`GET /api/uploads/sample`, owner and staff; Phase 7). A visitor of the live demo has no sales file of their own, so the upload page links to one. `sampleSalesForDay()` in `lib/queries/uploads.ts` copies a real day of the business: the same weekday one week earlier (a normal day for this weekday), or, if that day had no sales, the newest earlier day that had. Only dishes on the menu, with their names exactly as on the menu, so the file passes the upload checks as it is (a test runs it through `prepareUpload()`). It is dated today's business day and sent as `text/csv` with `Content-Disposition: attachment` and `Cache-Control: no-store`. No earlier sales: 404.
+
+`toCsvLine()` in `lib/csv.ts` writes each line: a field with a comma, a quote or a line break goes in double quotes (quotes doubled), and a name starting with `=`, `+`, `-`, `@` or a tab gets an apostrophe in front, so a spreadsheet opening the file never runs it as a formula ("CSV injection"; dish names are typed by people, and on the public demo by anyone).
+
 ## Recipe learning
 
 `POST /api/recipes/learn` (owner only) sends the daily usage view and daily sales to the ML service, keeps learned values that pass the 5% noise cutoff, and saves them in one transaction. Details and results are in [ml.md](ml.md#used-by-the-web-app).
@@ -169,7 +174,7 @@ On the committed demo data (all 55 usable days): waste ฿7,215.81 (minced beef 
 |---|---|---|
 | `salesSummary()` | The last 7 days against the 7 days before, with the change in % | `generate_series` for the two periods, `lag()` to compare them |
 | `dailySales()` | Sales per day, 0 for days without sales | `generate_series` of days, `LEFT JOIN` |
-| `weeklyDishSales()` | Sales per dish per week, Monday to Sunday: this week (so far) and the 4 before, with a total per week | `date_trunc('week')`, `sum() OVER (PARTITION BY week)`, sorted by the latest week |
+| `weeklyDishSales()` | Sales per dish per week, Monday to Sunday: this week (so far) and the 4 before, with a total per week | `date_trunc('week')`, `sum() OVER (PARTITION BY week)`, sorted by the last full week (Phase 7) |
 
 Every dish on the menu is listed, even with no sales; a dish taken off the menu only if it sold in those weeks.
 
@@ -254,7 +259,7 @@ Known limits: stock about to expire still counts as usable; no deliveries are as
 
 ## Tests
 
-From the project folder. `npm test` runs all 455 tests (backend and frontend together).
+From the project folder. `npm test` runs all 468 tests (backend and frontend together).
 
 ```
 cd web

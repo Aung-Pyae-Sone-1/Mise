@@ -188,6 +188,36 @@ export async function listUploads(businessId: number) {
   return rows;
 }
 
+// ---- today's sample file ------------------------------------------------------
+
+// A visitor of the live demo has no sales file of their own, so the upload page
+// offers one for today (GET /api/uploads/sample). It copies a real day of this
+// business: the same weekday one week earlier, so it looks like a normal day for
+// this weekday; if that day had no sales, the newest earlier day that had.
+// Only dishes still on the menu, with their names exactly as on the menu, so the
+// file passes the upload checks as it is. null: no earlier sales to copy.
+export type SampleSales = { copied_from: string; rows: { name: string; quantity: number }[] };
+
+export async function sampleSalesForDay(businessId: number, day: string): Promise<SampleSales | null> {
+  const { rows } = await pool.query<{ copied_from: string; name: string; quantity: number }>(
+    `WITH source AS (
+       SELECT COALESCE(
+                (SELECT $2::date - 7 WHERE EXISTS (SELECT 1 FROM sales WHERE business_id = $1 AND sold_on = $2::date - 7)),
+                (SELECT max(sold_on) FROM sales WHERE business_id = $1 AND sold_on < $2::date)
+              ) AS day
+     )
+     SELECT source.day::text AS copied_from, m.name, sum(s.quantity)::int AS quantity
+       FROM source
+       JOIN sales s ON s.business_id = $1 AND s.sold_on = source.day
+       JOIN menu_items m ON m.id = s.menu_item_id AND m.business_id = $1 AND m.active
+      GROUP BY source.day, m.id, m.name
+      ORDER BY m.id`,
+    [businessId, day],
+  );
+  if (rows.length === 0) return null;
+  return { copied_from: rows[0].copied_from, rows: rows.map((r) => ({ name: r.name, quantity: r.quantity })) };
+}
+
 // Deleting an upload removes its sales too (ON DELETE CASCADE), the summaries
 // of its days, and writes the change history, in one transaction. The history
 // row describes the file in words, because the upload row itself is gone.

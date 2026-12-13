@@ -19,6 +19,7 @@ import { createWorld, removeBusinesses, type World } from "./helpers/world";
 let w: World;
 let a: number;
 let empty: number;
+let full: number; // a business whose newest week is complete (last sale on a Sunday)
 
 beforeAll(async () => {
   w = await createWorld("salesdash");
@@ -51,10 +52,28 @@ beforeAll(async () => {
     [w.ownerB.businessId, w.menuItemB, uploadB]);
 
   empty = (await pool.query("INSERT INTO businesses (name) VALUES ($1) RETURNING id", [`Empty ${Date.now()}`])).rows[0].id;
+
+  // "full": Pie sold more in the week of 16 Nov, Tart more in the week of 23 Nov,
+  // which is complete (its last day, Sun 29 Nov, has sales).
+  full = (await pool.query("INSERT INTO businesses (name) VALUES ($1) RETURNING id", [`Full week ${Date.now()}`])).rows[0].id;
+  const fullOwner = await id(
+    `INSERT INTO users (business_id, name, username, email, password_hash, role)
+     VALUES ($1, 'f', $2, $2 || '@test.invalid', 'not-a-hash', 'owner') RETURNING id`, [full, `full_${Date.now()}`]);
+  const fullDish = (name: string) =>
+    id("INSERT INTO menu_items (business_id, name, price) VALUES ($1, $2, 100) RETURNING id", [full, name]);
+  const pie = await fullDish("Pie");
+  const tart = await fullDish("Tart");
+  const uploadF = await id(
+    `INSERT INTO uploads (business_id, uploaded_by, filename, period_start, period_end, status)
+     VALUES ($1, $2, 'f.csv', '2026-11-18', '2026-11-29', 'imported') RETURNING id`, [full, fullOwner]);
+  for (const [dish, day, qty] of [[pie, "2026-11-18", 9], [tart, "2026-11-18", 1], [pie, "2026-11-24", 1], [tart, "2026-11-29", 5]] as const) {
+    await pool.query("INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price) VALUES ($1, $2, $3, $4, $5, 100)",
+      [full, dish, uploadF, day, qty]);
+  }
 });
 
 afterAll(async () => {
-  await removeBusinesses([empty]);
+  await removeBusinesses([empty, full]);
   await w.cleanup();
   await pool.end();
 });
@@ -97,14 +116,25 @@ describe("sales per dish per week", () => {
     ]);
   });
 
-  it("lists every dish on the menu and dishes taken off it that sold, best this week first", async () => {
+  it("lists every dish on the menu and dishes taken off it that sold, best in the last full week first", async () => {
+    // The newest week (23-25 Nov) has only 3 days, so the order comes from the week of 16 Nov:
+    // Soup ฿300, Old ฿50, Cake ฿0. (Sorted by the 3-day week, Old and Cake would both be 0.)
     const r = await weeklyDishSales(a);
     expect(r?.dishes.map((d) => [d.name, d.sales])).toEqual([
       ["Soup", ["0", "0", "0", "300.00", "290.00"]], // the 20 Oct sale is before the first week
-      ["Cake", ["0", "0", "0", "0", "0"]], // on the menu, never sold: shown
       ["Old", ["0", "0", "0", "50.00", "0"]], // off the menu, but sold in these weeks
+      ["Cake", ["0", "0", "0", "0", "0"]], // on the menu, never sold: shown
     ]); // "Gone" (off the menu, never sold) is not listed
     expect(r?.totals).toEqual(["0", "0", "0", "350.00", "290.00"]);
+  });
+
+  it("sorts by the newest week when it is complete (the last sale is on a Sunday)", async () => {
+    const r = await weeklyDishSales(full);
+    expect(r?.weeks.at(-1)).toEqual({ start: "2026-11-23", end: "2026-11-29", days: 7 });
+    expect(r?.dishes.map((d) => [d.name, d.sales.slice(-2)])).toEqual([
+      ["Tart", ["100.00", "500.00"]], // ฿500 in the newest, complete week
+      ["Pie", ["900.00", "100.00"]], // better the week before, but that week is not the one used
+    ]);
   });
 
   it("never mixes in another business, and is null without sales", async () => {
