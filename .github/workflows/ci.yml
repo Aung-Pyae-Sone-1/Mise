@@ -373,7 +373,7 @@ jobs:
           [ -n "$url" ] && [ -n "$rev" ] || { echo "No address for tag $CR_TAG." >&2; exit 1; }
           echo "ML_REV=$rev" >> "$GITHUB_ENV"
           echo "New ML version $rev at $url"
-          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "$url/health")
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "$url/health") || true
           [ "$code" = "403" ] || { echo "Without a token the ML service must answer 403, got $code." >&2; exit 1; }
           body=$(curl -sS --fail --max-time 60 --retry 3 --retry-all-errors -H "Authorization: Bearer $ID_TOKEN" "$url/health")
           [ "$body" = '{"status":"ok"}' ] || { echo "ML /health answered: $body" >&2; exit 1; }
@@ -397,11 +397,13 @@ jobs:
           echo "New web version $rev at $url"
           body=$(curl -sS --fail --max-time 60 --retry 3 --retry-all-errors "$url/api/health")
           [ "$body" = '{"status":"ok"}' ] || { echo "/api/health answered: $body" >&2; exit 1; }
-          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "$url/login")
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "$url/login") || true
           [ "$code" = "200" ] || { echo "/login answered $code." >&2; exit 1; }
-          read -r code location < <(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" --max-time 30 "$url/inventory")
+          # "\n" matters: without a line end, read reports failure and bash -e stops the step silently.
+          read -r code location < <(curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" --max-time 30 "$url/inventory")
           [ "$code" = "307" ] && [ "$location" = "$url/login" ] || { echo "/inventory answered $code to $location." >&2; exit 1; }
-          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 -X POST "$url/api/ml/wake")
+          # Content-Length: 0, as a browser sends it: a POST without it can be refused before it reaches the app.
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 -X POST -H "Content-Length: 0" "$url/api/ml/wake") || true
           [ "$code" = "204" ] || { echo "/api/ml/wake answered $code." >&2; exit 1; }
           echo "Web checks passed: health (Neon and secrets), login page, redirect to login, ML wake-up."
 
