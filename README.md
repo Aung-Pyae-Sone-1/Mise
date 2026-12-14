@@ -159,9 +159,51 @@ The live demo runs as two Docker images on Google Cloud Run in Singapore: the we
 
 The web tests use the database in `web/.env.local`. They need the migrations and the demo seed, create their own small test businesses and remove them afterwards. They never call the ML service or the Claude API (both are replaced by stand-ins); the contract tests are the exception, and they only run when `ML_CONTRACT_URL` is set. GitHub Actions runs every suite on each push and pull request ([docs/deployment.md](docs/deployment.md#automatic-deploys-cicd)).
 
+## Limitations
+
+What the app does not do, or does only roughly. Each one is explained in the docs it belongs to.
+
+**Data and learning**
+
+A real bookkeeping mistake looks like cooking in the daily usage.
+
+A delivery or discard entered after that day's count still counts for that day.
+
+Dishes that always sell together cannot be told apart by recipe learning.
+
+Waste and over-use are valued at today's cost per unit, not the price paid for that delivery.
+
+An ingredient a dish stopped using still counts at its typed-in amount until the owner removes it.
+
+**Forecast**
+
+No deliveries are assumed, and stock about to expire still counts as usable.
+
+Before recipe learning has run, the typed-in amounts are used.
+
+**App**
+
+Desktop first: there are no phone layouts yet.
+
+The closing reminder works only while the app is open; there are no push notifications.
+
+Changing the opening hours also moves the day boundary for old entries.
+
+The g/kg, theme, font and text size choices are per browser, not per account.
+
+**Public demo**
+
+All data is synthetic, and visitors' changes last until the nightly reset.
+
+Anyone can use up the day's 30 Claude summaries; after that everyone gets the template.
+
+Anyone can block `demo_owner` for 15 minutes with 5 wrong passwords.
+
+After the ML service has been idle, the first forecast can say "Forecast unavailable" (waking takes about 14 seconds; the forecast waits 5).
+
 ## More detail
 
-- [docs/db.md](docs/db.md): migrations, tables, design choices, business day, daily usage view, cost per dish view, sales summaries, constraint tests, demo data, index check
+- [docs/db.md](docs/db.md): migrations, tables, design choices, business day, daily usage view, cost per dish view, sales summaries, constraint tests, demo data, index check, schema diagram, example SQL queries
 - [docs/ml.md](docs/ml.md): how recipes are learned, results on the demo data, noise cutoff, forecast, endpoints, how the web app uses it, tests
 - [docs/backend.md](docs/backend.md): code layout, database access, login, roles, request checks, API routes, stock rules, CSV upload, recipe learning in the app, report queries, sales summaries, change history, forecast, calling the private ML service, tests
 - [docs/deployment.md](docs/deployment.md): how the live demo runs on Cloud Run and Neon, accounts and permissions, settings and secrets, Docker images, deploying by hand, automatic deploys (CI/CD), first data load, money guards, live checks, limits
