@@ -8,6 +8,10 @@ Restaurant inventory web app with a machine-learning service that learns how muc
 
 The name comes from *mise en place*, the chef's term for "everything in its place".
 
+The web app and the ML service each run in their own Docker image on Google Cloud Run. A GitHub Actions CI/CD workflow tests every change, then builds the images, updates the database and puts each new version live only after it passes its checks.
+
+**Live demo: https://mise-web-435588767686.asia-southeast1.run.app** (log in as `demo_owner` / `owner123` or `demo_staff` / `staff123`; the synthetic data is rebuilt every night).
+
 ## What it does
 
 - Tracks ingredients as deliveries (batches), each with its own expiry date, plus a daily stock count.
@@ -21,8 +25,6 @@ The name comes from *mise en place*, the chef's term for "everything in its plac
 - Web pages for all of it: home with alerts and the owner's dashboard, menu and recipes, inventory, daily closing, reports, settings with 4 colour themes (light and dark), text sizes and fonts, and a public About page.
 
 All demo data is **synthetic**: an Italian bistro in Bangkok made by `data/generate.py`.
-
-**Live demo: https://mise-web-435588767686.asia-southeast1.run.app** (log in as `demo_owner` / `owner123` or `demo_staff` / `staff123`; the synthetic data is rebuilt every night).
 
 ## Stack
 
@@ -53,7 +55,7 @@ Live, both run as Docker images on Google Cloud Run in Singapore, the database i
 | `db/` | Migrations, migration runner, constraint tests, demo seed |
 | `ml/` | Recipe learning notebook and the FastAPI service |
 | `data/` | Synthetic data generator, sample sales CSV, answer key |
-| `docs/` | Details for each part: [database](docs/db.md), [ML service](docs/ml.md), [backend](docs/backend.md), [frontend](docs/frontend.md), [deployment](docs/deployment.md) |
+| `docs/` | Details for each part: [database](docs/db.md), [ML service](docs/ml.md), [backend](docs/backend.md), [frontend](docs/frontend.md), [deployment](docs/deployment.md), [retrying and testing again](docs/retry_test_again.md) |
 | `.github/workflows/` | CI/CD (`ci.yml`: the tests on every push and pull request, then automatic deploys from `main`) and the nightly reset of the live demo data |
 
 ## Set up locally
@@ -159,8 +161,9 @@ The web tests use the database in `web/.env.local`. They need the migrations and
 
 ## More detail
 
-- [docs/db.md](docs/db.md): tables, design choices, migrations, business day, daily usage view, cost per dish view, sales summaries, index check
-- [docs/ml.md](docs/ml.md): how recipes are learned, results on the demo data, forecast, endpoints
-- [docs/backend.md](docs/backend.md): login, roles, API routes, stock rules, CSV upload, recipe learning in the app, report queries, sales summaries, change history, forecast, tests
-- [docs/deployment.md](docs/deployment.md): how the live demo runs on Cloud Run and Neon, accounts and permissions, settings and secrets, building and deploying, money guards, live checks, limits
-- [docs/frontend.md](docs/frontend.md): pages, how a page checks the login, g/kg and money formatting, daily closing, reports and dashboard, charts, the sales summary card, the change history page, the forecast on the pages, the closing reminder, appearance (themes, text size, fonts), tests
+- [docs/db.md](docs/db.md): migrations, tables, design choices, business day, daily usage view, cost per dish view, sales summaries, constraint tests, demo data, index check
+- [docs/ml.md](docs/ml.md): how recipes are learned, results on the demo data, noise cutoff, forecast, endpoints, how the web app uses it, tests
+- [docs/backend.md](docs/backend.md): code layout, database access, login, roles, request checks, API routes, stock rules, CSV upload, recipe learning in the app, report queries, sales summaries, change history, forecast, calling the private ML service, tests
+- [docs/deployment.md](docs/deployment.md): how the live demo runs on Cloud Run and Neon, accounts and permissions, settings and secrets, Docker images, deploying by hand, automatic deploys (CI/CD), first data load, money guards, live checks, limits
+- [docs/frontend.md](docs/frontend.md): pages, how a page checks the login, g/kg and money formatting, daily closing, reports and dashboard, charts, the sales summary card, the change history page, the forecast on the pages, the closing reminder, appearance (themes, text size, fonts), logo, tests, limits
+- [docs/retry_test_again.md](docs/retry_test_again.md): why a summary fell back to the template, resetting the live demo and the local database, running the tests again, checking the summaries live
