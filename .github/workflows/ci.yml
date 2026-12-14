@@ -246,9 +246,49 @@ jobs:
   # Order: migrations -> ML (deploy without traffic, check, switch) -> web (the
   # same). A failed check stops the job, and traffic stays on the old version.
   # The steps are explained in docs/deployment.md ("Automatic deploys").
-  deploy:
-    needs: [database, ml, web, contract]
+  # Decides whether this push to main needs a deploy at all. A push that only
+  # changes docs (any *.md file, or anything under docs/) does not: the app never
+  # reads them. The four test jobs still run on every push, so the PR's required
+  # checks always report.
+  changes:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      deploy: ${{ steps.check.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the whole history, so the commit before this push is there
+
+      # BEFORE is where main was before this push. When it cannot be found (a
+      # brand-new branch, or history rewritten), the answer is "deploy": when in
+      # doubt, deploy.
+      - name: Skip the deploy when only docs changed
+        id: check
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "No earlier commit to compare with, so: deploy."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+          echo "Changed files:"
+          echo "$changed"
+          code=$(printf '%s\n' "$changed" | grep -v -E '(\.md$|^docs/)' || true)
+          if [ -n "$code" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Only docs changed: no deploy."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: [database, ml, web, contract, changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     # The GitHub environment "production": only main may use it, and it holds the

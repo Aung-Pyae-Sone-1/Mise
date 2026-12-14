@@ -314,7 +314,9 @@ export async function saveSummary(
 
 // ---- the daily limit -----------------------------------------------------------------
 
-export const CLAUDE_CALLS_PER_DAY = 5;
+// 30 a day (raised from 5 on 14 Dec 2026): about $0.0003 a summary, so at most
+// about $0.01 a day per business. The Anthropic Console's spend limit is the backstop.
+export const CLAUDE_CALLS_PER_DAY = 30;
 
 // Books one Claude call for today (the business day). true: go ahead.
 // false: the limit is reached. One statement, so two requests at the same moment
