@@ -85,3 +85,25 @@ export async function forecastUse(input: ForecastInput): Promise<ForecastResult 
     return null;
   }
 }
+
+// ---- waking the service up ------------------------------------------------------
+
+// After a quiet period Cloud Run stops the ML service; the first call then waits
+// about 14 seconds while it starts (measured 14 Dec 2026), longer than the
+// forecast's 5 seconds. The login page asks for this wake-up, so the service is
+// usually awake by the time the first page with a forecast loads.
+export const WAKE_TIMEOUT_MS = 20_000;
+
+// Calls the service's /health and waits for the answer (at most 20 seconds).
+// Never throws: waking up is a courtesy, and nothing depends on it.
+export async function wakeMl(): Promise<void> {
+  const base = process.env.ML_SERVICE_URL;
+  if (!base) return;
+  try {
+    const auth = await mlAuthHeaders(base); // on Cloud Run: the Google ID token
+    const res = await fetch(new URL("/health", base), { headers: auth, signal: AbortSignal.timeout(WAKE_TIMEOUT_MS) });
+    if (!res.ok) console.error("ML wake-up answered", res.status);
+  } catch (err) {
+    console.error("ML wake-up failed:", err instanceof Error ? `${err.name}: ${err.message}` : "unknown error");
+  }
+}
