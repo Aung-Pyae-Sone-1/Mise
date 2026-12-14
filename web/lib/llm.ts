@@ -36,6 +36,11 @@ export async function askClaude(facts: SummaryFacts, apiKey: string): Promise<Cl
       body: JSON.stringify({
         model: SUMMARY_MODEL,
         max_tokens: MAX_OUTPUT_TOKENS,
+        // Claude Haiku 5.5 "thinks" before answering unless told not to, and the
+        // thinking counts toward max_tokens. With the Week facts it used up the 400
+        // tokens before writing any text (stop_reason "max_tokens", 14 Dec 2026).
+        // Writing sentences from finished facts needs no thinking: off.
+        thinking: { type: "disabled" },
         system: INSTRUCTION,
         messages: [{ role: "user", content: JSON.stringify(facts) }],
       }),

@@ -116,6 +116,7 @@ describe("writeSummary", () => {
     expect(body).toEqual({
       model: SUMMARY_MODEL,
       max_tokens: MAX_OUTPUT_TOKENS,
+      thinking: { type: "disabled" }, // or thinking eats the 400 tokens (see lib/llm.ts)
       system: INSTRUCTION,
       messages: [{ role: "user", content: JSON.stringify(facts) }],
     });
