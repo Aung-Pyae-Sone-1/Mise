@@ -6,10 +6,6 @@ Restaurant inventory web app with a machine-learning service that learns how muc
 
 The name comes from *mise en place*, the chef's term for "everything in its place".
 
-**Live demo: https://mise-web-435588767686.asia-southeast1.run.app** (log in as `demo_owner` / `owner123` or `demo_staff` / `staff123`; the synthetic data is rebuilt every night).
-
-Status: Phases 1–7 are built: database, recipe learning and forecast, backend API, frontend, cost and waste reports, AI sales summaries, and deployment on Google Cloud Run. Next: Phase 8 (CI/CD: tests on every push, automatic deploys) and Phase 9 (screenshots, schema diagram, demo video).
-
 ## What it does
 
 - Tracks ingredients as deliveries (batches), each with its own expiry date, plus a daily stock count.
@@ -23,6 +19,8 @@ Status: Phases 1–7 are built: database, recipe learning and forecast, backend 
 - Web pages for all of it: home with alerts and the owner's dashboard, menu and recipes, inventory, daily closing, reports, settings with 4 colour themes (light and dark), text sizes and fonts, and a public About page.
 
 All demo data is **synthetic**: an Italian bistro in Bangkok made by `data/generate.py`.
+
+**Live demo: https://mise-web-435588767686.asia-southeast1.run.app** (log in as `demo_owner` / `owner123` or `demo_staff` / `staff123`; the synthetic data is rebuilt every night).
 
 ## Stack
 
