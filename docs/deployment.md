@@ -131,6 +131,7 @@ Added in Phase 8 (14 Dec 2026). One workflow, `.github/workflows/ci.yml`, runs o
 | `ml` | Python 3.14; `requirements-dev.txt`; the 24 ML tests |
 | `web` | A throwaway Postgres 16 with the migrations and the demo seed; the 481 web tests, type check, lint and the production build |
 | `contract` | The real ML service (`requirements.txt` only, `MISE_ENV=production`) next to the demo seed; the 4 contract tests in `web/tests/ml-contract.test.ts`, which run the web app's own code against it. The other web tests use a stand-in, so they would not notice if the two stopped agreeing on the JSON |
+| `changes` | Only on `main`: decides whether the push needs a deploy (docs-only pushes do not, below) |
 | `deploy` | Only on `main`: build, check, switch (below) |
 
 Same versions as production: Node 22, Python 3.14, Postgres 16. Every action is pinned to a full commit SHA (with the version in a comment), so a moved tag cannot change what runs. The jobs may only read the repository (`contents: read`), checkout does not keep GitHub's token on disk, and only the deploy job may ask for an ID token (`id-token: write`). Pull requests from forks get no secrets and no Google login.
@@ -176,6 +177,8 @@ gcloud iam service-accounts add-iam-policy-binding mise-ml@mise-4444.iam.gservic
 5. `mise-web`: the same, checked on its own address: `/api/health` (it starts, reads the secrets, reaches Neon), `/login` answers `200`, `/inventory` answers `307` to `/login`, `POST /api/ml/wake` answers `204`. Logging in cannot be checked there: Auth.js sends the browser to the main address (`AUTH_URL`), which still serves the old version. Then switch all traffic and remove the tag.
 6. Check `/api/health` on the live address.
 
+**Docs-only pushes skip the deploy** (added 14 Dec 2026). The `changes` job compares the push with where `main` was before it (`github.event.before`). If every changed file is a `*.md` file or lies under `docs/` (screenshots included), the deploy job is skipped: the app never reads those files. The four test jobs still run, so a pull request's required checks always report (a `paths-ignore` filter would have left docs PRs waiting for checks that never come). When the earlier commit cannot be found, it deploys. One edge: if a code deploy failed and the next push changes only docs, nothing is deployed; re-run the failed run (Actions → the run → Re-run all jobs) or merge the fix.
+
 ML goes first because the web app always calls the ML service's main address: new web code is checked against the new ML service. Deploys never overlap (a concurrency group), and one is never cut off halfway.
 
 **If a check fails,** the job stops before the switch: visitors keep the old version, and nothing needs undoing. If the web check fails after the ML switch, the live site runs the new ML service with the old web app, so ML changes must stay backward compatible too. A failed version keeps its tag (its own address) for looking into; remove it with `gcloud run services update-traffic SERVICE --remove-tags=TAG`.
@@ -212,7 +215,7 @@ The secret was added on 14 Dec 2026 and the job was run once by hand (Actions �
 | Min 0 instances | Nothing runs, and nothing is billed, while nobody visits |
 | Spend cap on Cloud Run (฿150, about $4.5) | Google pauses new Cloud Run requests in the project when the month's estimated cost reaches it, until the 1st of the next month or until lifted by hand. It counts list price without the free tier or credits, so it triggers early rather than late |
 | Alerts-only budget (฿150, the billing account) | Emails at 50%, 90% and 100% of the real bill |
-| Claude: 5 calls per business per day | Then summaries use the template ([backend.md](backend.md)) |
+| Claude: 30 calls per business per day (5 until 14 Dec 2026; about $0.01 a day at most) | Then summaries use the template ([backend.md](backend.md)) |
 
 Cloud Run's free allowance each month (requests, CPU and memory time), Artifact Registry's free 0.5 GB, 3 secrets in Secret Manager (6 versions free), Neon Free and GitHub Actions keep a portfolio demo at no cost.
 
@@ -226,7 +229,7 @@ Cloud Run's free allowance each month (requests, CPU and memory time), Artifact 
 | Link preview | `og:image` points at the live address |
 | `mise-ml` `/health` without a token | `403` |
 | `mise-ml` `/health` with a token | `{"status":"ok"}`; `/docs` gives `404` |
-| Owner in the browser | Every page; the forecast on Inventory and recipe learning (both through the private ML service); the sample sales file; a Month summary written by Claude; the template with "today's Claude summaries are used up" after 5 calls |
+| Owner in the browser | Every page; the forecast on Inventory and recipe learning (both through the private ML service); the sample sales file; a Month summary written by Claude; the template with "today's Claude summaries are used up" after 5 calls (the limit was 5 then) |
 | Logging out | Lands on `…run.app/logged-out` (the `AUTH_URL` check) |
 | Staff in the browser | No Reports link and no money; `/reports` sends them home |
 | Settings | `mise-web` runs as `mise-web`, `maxScale: '2'`, startup CPU boost, 1 CPU, 512 MiB; the 3 secrets appear only as names |
@@ -246,7 +249,7 @@ The token is made before `curl` starts, so `time_total` is the call alone.
 
 ## Known limits of the public demo
 
-- Anyone can use up the day's 5 Claude summaries; after that everyone gets the template until the next business day.
+- Anyone can use up the day's 30 Claude summaries; after that everyone gets the template until the next business day.
 - Anyone can block `demo_owner` for 15 minutes with 5 wrong passwords.
 - Visitors' changes stay until the nightly reset.
 - The first forecast after the ML service has been idle says "Forecast unavailable": waking up takes about 14 seconds and the forecast waits 5. The timeout stays 5 seconds so a page never hangs. Since Phase 8 opening the login page wakes the service (`POST /api/ml/wake`), so this mostly hits visitors who come back with a login cookie and skip the login page.
