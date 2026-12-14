@@ -227,7 +227,7 @@ Cloud Run's free allowance each month (requests, CPU and memory time), Artifact 
 | Link preview | `og:image` points at the live address |
 | `mise-ml` `/health` without a token | `403` |
 | `mise-ml` `/health` with a token | `{"status":"ok"}`; `/docs` gives `404` |
-| Owner in the browser | Every page; the forecast on Inventory and recipe learning (both through the private ML service); the sample sales file; a Month summary written by Claude; the template with "today's Claude summaries are used up" once the daily limit was reached |
+| Owner in the browser | Every page; the forecast on Inventory and recipe learning (both through the private ML service); the sample sales file; Day, Week and Month summaries written by Claude; the template with "today's Claude summaries are used up" once the daily limit was reached |
 | Logging out | Lands on `…run.app/logged-out` (the `AUTH_URL` check) |
 | Staff in the browser | No Reports link and no money; `/reports` sends them home |
 | Settings | `mise-web` runs as `mise-web`, `maxScale: '2'`, startup CPU boost, 1 CPU, 512 MiB; the 3 secrets appear only as names |

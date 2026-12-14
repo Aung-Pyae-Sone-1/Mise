@@ -45,7 +45,7 @@ A sales summary written by Claude from numbers computed in SQL, and the week's s
 
 Recipe learning found that Spaghetti Carbonara uses about 19% more pancetta than its recipe.
 
-![Spaghetti Carbonara uses 18.8% more pancetta than its recipe](docs/images/dish.png)
+![Spaghetti Carbonara uses about 19% more pancetta than its recipe](docs/images/dish.png)
 
 ---
 
@@ -129,7 +129,9 @@ python generate.py
 psql "$DATABASE_URL" -f ../db/seeds/001_demo.sql
 ```
 
-The data ends on the day it was generated, so expiry alerts go stale within days. Regenerate and reload it before a demo.
+The data ends yesterday, so expiry alerts go stale within days. Regenerate and reload it before a demo.
+
+The repo already has a seed (ending 12 Dec 2026): to use it, skip `generate.py` and run only the `psql` line. Running `generate.py` rewrites the seed, `data/sample_sales.csv` and `data/answer_key.json`; don't commit those changes unless you mean to.
 
 Demo logins: `demo_owner` / `owner123` and `demo_staff` / `staff123`.
 

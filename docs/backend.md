@@ -205,7 +205,7 @@ Our SQL computes every number; Claude only writes the words. The card that shows
 3. Who writes: no key → template (`no_api_key`); 30 Claude calls today already → template (`daily_limit`); Claude fails → template (`api_error`); a number in Claude's text that is not in the facts → template (`number_check`). Otherwise Claude's text.
 4. Saved, unless the sales changed meanwhile.
 
-**The Claude call** (`lib/llm.ts`): `POST https://api.anthropic.com/v1/messages` with plain `fetch`, model `claude-haiku-5-5`, at most 400 output tokens, a 20-second timeout and no retries. The key is `ANTHROPIC_API_KEY` in `web/.env.local`, read on the server only and never logged (only the status code is). Anything other than a finished answer (`stop_reason` `end_turn`), such as an error status or a cut-off text, counts as a failure.
+**The Claude call** (`lib/llm.ts`): `POST https://api.anthropic.com/v1/messages` with plain `fetch`, model `claude-haiku-5-5`, at most 400 output tokens, a 20-second timeout and no retries. The key is `ANTHROPIC_API_KEY` in `web/.env.local`, read on the server only and never logged (only the status code is). Anything other than a finished answer (`stop_reason` `end_turn`), such as an error status or a cut-off text, counts as a failure. Thinking is turned off (`thinking: { type: "disabled" }`): Claude Haiku 5.5 would otherwise think first, and the thinking counts toward the 400 tokens (see [operations.md](operations.md)).
 
 **The number check** (`checkNumbers()`): every number in Claude's text must appear in the facts sent. `฿72,200.00` and `฿72,200` count as the same number. Small plain counts ("the top 3") are allowed, but never as money or a percentage, so "fell 38%" for a fact of 37.9% is refused.
 
