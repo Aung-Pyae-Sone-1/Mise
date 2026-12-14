@@ -129,6 +129,8 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f reset_demo.sql
 
 Result: 18 migrations applied; 1 business, 2 users, 612 sales, last sale 12 Dec 2026 (the committed seed). The nightly job needs the same direct address as the repository secret `DEMO_DATABASE_URL_DIRECT` (GitHub → Settings → Secrets and variables → Actions).
 
+The secret was added on 14 Dec 2026 and the job was run once by hand (Actions → Reset demo data → Run workflow, branch `main`): green in 29 seconds, all 18 migrations skipped (already applied), and the newest upload on the live site was 13 Dec 2026 (yesterday in Bangkok).
+
 ## Money guards
 
 | Guard | What it does |
@@ -157,12 +159,22 @@ Cloud Run's free allowance each month (requests, CPU and memory time), Artifact 
 | Settings | `mise-web` runs as `mise-web`, `maxScale: '2'`, startup CPU boost, 1 CPU, 512 MiB; the 3 secrets appear only as names |
 | Logs | No warnings or errors from these tests (`gcloud logging read … severity>=WARNING`) |
 | ML service, awake | `/health` answers in 0.19–0.32 s |
+| ML service, waking up (after a long idle period) | `/health` answered in 13.9 s; called again at once, 0.27 s |
 
-The ML wake-up time after a long idle period (the forecast waits at most 5 seconds) is still to be measured with `curl -w "%{time_total}"` after 20 quiet minutes, or read from the Container startup latency chart in the Console.
+The wake-up time is above the 5 seconds the forecast waits (`web/lib/ml.ts`): Cloud Run first starts a container, then Python loads pandas, numpy and scipy before the service can answer. It was measured from the Mac with the student's own Google login (an owner may call the private service), once after a long quiet period and then again at once:
+
+```
+ML_URL=https://mise-ml-ri3t5cstra-as.a.run.app
+curl -s -o /dev/null -w "cold: %{http_code} in %{time_total}s\n" -H "Authorization: Bearer $(gcloud auth print-identity-token)" $ML_URL/health
+curl -s -o /dev/null -w "warm: %{http_code} in %{time_total}s\n" -H "Authorization: Bearer $(gcloud auth print-identity-token)" $ML_URL/health
+```
+
+The token is made before `curl` starts, so `time_total` is the call alone.
 
 ## Known limits of the public demo
 
 - Anyone can use up the day's 5 Claude summaries; after that everyone gets the template until the next business day.
 - Anyone can block `demo_owner` for 15 minutes with 5 wrong passwords.
 - Visitors' changes stay until the nightly reset.
+- The first forecast after the ML service has been idle says "Forecast unavailable": waking up takes about 14 seconds and the forecast waits 5. The timeout stays 5 seconds so a page never hangs; Phase 8 adds an early wake-up.
 - Deploys are done by hand from the Mac (Phase 8 adds CI/CD).
