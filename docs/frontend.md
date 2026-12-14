@@ -1,6 +1,6 @@
 # Frontend (web pages)
 
-The pages of the Next.js app in `web/`. Built in Phase 4 and extended in Phase 5 (the money pages) and Phase 6 (sales summaries, change history, forecast), on the API from [backend.md](backend.md). Setup is in the [README](../README.md#4-web-app).
+The pages of the Next.js app in `web/`. It uses the API from [backend.md](backend.md). Setup is in the [README](../README.md#4-web-app).
 
 Desktop first. Layouts use flex, grid and percentages with no fixed page widths, so phone layouts need small changes later, not a rewrite.
 
@@ -11,7 +11,7 @@ Desktop first. Layouts use flex, grid and percentages with no fixed page widths,
 | Framework | Next.js 16 App Router, with `cacheComponents` |
 | Components | shadcn/ui (base-nova style, on Base UI): button, card, input, label, badge, alert |
 | Styles | Tailwind CSS v4, Mise colours as theme roles in `app/globals.css` |
-| Font | IBM Plex Sans |
+| Fonts | IBM Plex Sans (default), Nunito, Playfair Display, Atkinson Hyperlegible Next, loaded with `next/font` |
 | Charts | Recharts 3 (`recharts` and `react-is`, pinned; `react-is` must match the React version) |
 
 ## Pages
@@ -19,9 +19,9 @@ Desktop first. Layouts use flex, grid and percentages with no fixed page widths,
 | Page | Address | Who | What it shows |
 |---|---|---|---|
 | About | `/about` | Everyone, no login | The problem, how it works in 3 steps, what it found in the demo bistro, tech stack, "Try the demo" |
-| Login | `/login` | Everyone | Username and password, the demo accounts. One message for every failure. Opening it wakes the ML service in the background (`app/(public)/login/_components/wake-ml.tsx`, Phase 8) |
+| Login | `/login` | Everyone | Username and password, the demo accounts. One message for every failure. Opening it wakes the ML service in the background (`app/(public)/login/_components/wake-ml.tsx`) |
 | Logged out | `/logged-out` | Everyone | "You have been logged out", with a link to log in |
-| Home | `/` | Owner, staff | Greeting and business day, the closing card during the window, "Needs attention" alerts (with "out of stock or running out" from Phase 6). Owner only: the Sales summary card and the dashboard (below) |
+| Home | `/` | Owner, staff | Greeting and business day, the closing card during the window, "Needs attention" alerts (including "out of stock or running out"). Owner only: the Sales summary card and the dashboard (below) |
 | Menu | `/menu` | Both (edit: owner) | Dishes with price, ingredient count and a recipe check; dishes taken off the menu; add a dish. Owner only: a margin column |
 | Dish | `/menu/[id]` | Both (edit: owner) | Recipe table (recipe, learned, difference), banner for lines more than 10% over the recipe, edit/add/remove lines, dish details, "Run recipe learning". Owner only: the cost and margin card |
 | Inventory | `/inventory` | Both | 7-day expiry list, search, "low stock" and "expiring soon" filters, the ingredient table with how long each stock lasts, add an ingredient |
@@ -56,7 +56,7 @@ On every logged-in page:
 - The `(app)` layout and each page both call it. React's `cache()` makes it ask the database once per page load.
 - `await connection()` tells Next.js to run it only for a real request, never while building pages ahead of time.
 - Pages under `(app)` set `export const instant = false`: they are made fresh for every request.
-- **`proxy.ts` comes first** (Phase 7). It runs before any page is made: a request for an app page with no Auth.js login cookie at all gets a real `307` to `/login`. Without it, the page would stream its static part first and could only send the browser an empty page that then redirects itself. It only checks that a login cookie is *there* (no database, no decrypting); `requirePageUser()` above stays the real check. The proxy leaves `/api/...` (routes answer 401 as JSON), `/_next/...`, `/login`, `/logged-out`, `/about` and files alone. A login cookie that is there but no longer works still reaches the page, which sends the visitor to `/logged-out`.
+- **`proxy.ts` comes first.** It runs before any page is made: a request for an app page with no Auth.js login cookie at all gets a real `307` to `/login`. Without it, the page would stream its static part first and could only send the browser an empty page that then redirects itself. It only checks that a login cookie is *there* (no database, no decrypting); `requirePageUser()` above stays the real check. The proxy leaves `/api/...` (routes answer 401 as JSON), `/_next/...`, `/login`, `/logged-out`, `/about` and files alone. A login cookie that is there but no longer works still reaches the page, which sends the visitor to `/logged-out`.
 - **Hiding a button is never the security.** Staff don't see owner buttons, but the API refuses them anyway (403), and the tests check that.
 
 **Static pages.** About, Login and Logged out do not depend on the visitor, so Next.js builds them once (`○` in the build output).
@@ -77,7 +77,7 @@ On every logged-in page:
 1. **Preview:** the server checks every row and saves nothing. The page shows rows and days, problems with row numbers, names the menu doesn't know (each with a list of dishes, suggestions first), and a warning when those days were already uploaded.
 2. **Import:** enabled only when there are no problems and every name has a dish. The server checks everything again and saves all rows or none.
 
-Under the drop area: "No file at hand? **Download a sample file for today**, made from the sales of the same weekday last week" (Phase 7). A plain link to `GET /api/uploads/sample` ([backend.md](backend.md#sales-csv-upload)); the browser sends the login cookie and saves the file. It sits outside the drop area's `<label>`, so clicking it never opens the file chooser, and it is not shown when the owner replaces an old upload.
+Under the drop area: "No file at hand? **Download a sample file for today**, made from the sales of the same weekday last week". A plain link to `GET /api/uploads/sample` ([backend.md](backend.md#sales-csv-upload)); the browser sends the login cookie and saves the file. It sits outside the drop area's `<label>`, so clicking it never opens the file chooser, and it is not shown when the owner replaces an old upload.
 
 **Stock count.**
 - The recorded stock is **not** shown before counting, because a count that starts from the expected number tends to copy it.
@@ -88,7 +88,7 @@ Under the drop area: "No file at hand? **Download a sample file for today**, mad
 
 ## Reports and dashboard
 
-Added in Phase 5. All of it is **owner only**: each page or part checks `can(role, "viewReports")` before it reads anything, so staff never receive these numbers, not even hidden. `/reports` sends staff to the home page. The queries and their rules are in [backend.md](backend.md#reports).
+All of it is **owner only**: each page or part checks `can(role, "viewReports")` before it reads anything, so staff never receive these numbers, not even hidden. `/reports` sends staff to the home page. The queries and their rules are in [backend.md](backend.md#reports).
 
 **Periods.** A "Last 7 days / Last 28 days" switch (`components/period-switch.tsx`) made of plain links (`?days=28`), so the server builds the page and no JavaScript is needed. Every period ends on the last day with uploaded sales, and the page says which day.
 
@@ -103,7 +103,7 @@ Added in Phase 5. All of it is **owner only**: each page or part checks `can(rol
 **Home: the owner's dashboard.** Under the existing home content:
 - tiles for sales of the last 7 days (with the change against the 7 days before), waste and net over-use; the last two open the waste report;
 - a chart of sales per day for the last 28 days;
-- sales per dish per week: Monday to Sunday, this week marked "so far, N days", the 4 weeks before it, a total row (in the table footer, tinted with the theme colour so it stands out), sorted by the last full week (Phase 7): the newest week while it is complete, otherwise the week before, because on a Monday the newest week holds only one day. Dishes taken off the menu are marked.
+- sales per dish per week: Monday to Sunday, this week marked "so far, N days", the 4 weeks before it, a total row (in the table footer, tinted with the theme colour so it stands out), sorted by the last full week: the newest week while it is complete, otherwise the week before, because on a Monday the newest week holds only one day. Dishes taken off the menu are marked.
 
 **Charts.** Two Recharts charts, the only parts of these pages that run in the browser (for the hover details):
 
@@ -118,7 +118,7 @@ Added in Phase 5. All of it is **owner only**: each page or part checks `can(rol
 
 ## Sales summary card
 
-Added in Phase 6, at the top of the owner's dashboard (`_components/summary-card.tsx`). The rules behind it are in [backend.md](backend.md#sales-summaries).
+At the top of the owner's dashboard (`_components/summary-card.tsx`). The rules behind it are in [backend.md](backend.md#sales-summaries).
 
 - **Day / Week / Month** tabs, and for weeks and months the finished periods as pills ("30 Nov to 6 Dec", "November 2026"). All are plain links (`/?summary=week&start=2026-11-30`) with `scroll={false}`, so the page does not jump. `pickSummary()` in `lib/summary-choice.ts` only ever picks a period the server offers; anything else in the address falls back to the newest.
 - The summary is shown as plain text (React escapes it), with who wrote it: "Written by Claude from the sales numbers…" or "Written from a template… because Claude could not be reached".
@@ -127,14 +127,14 @@ Added in Phase 6, at the top of the owner's dashboard (`_components/summary-card
 
 ## Change history page
 
-`/reports/history` (feature 11), a second tab next to Waste (`reports/_components/report-tabs.tsx`). Owner only (`viewReports`); staff are sent to the home page.
+`/reports/history`, a second tab next to Waste (`reports/_components/report-tabs.tsx`). Owner only (`viewReports`); staff are sent to the home page.
 
 - When, who (name and role), what ("Ingredient: Pancetta"), and the change ("Cost per g: ฿0.55 → ฿0.42"), newest first, 50 per page with "Older changes" and "Newest changes" links (`?before=<id>`).
 - `describeChange()` in `lib/change-text.ts` writes each row the way the other pages do: costs like the ingredient page, minimum and maximum in g or kg following the switch, prices in baht. A field it does not know is shown as stored, never hidden.
 
 ## Forecast on the pages
 
-Phase 6 (feature 12). The pages call `stockForecast()` on the server ([backend.md](backend.md#forecast)); it never throws.
+The pages call `stockForecast()` on the server ([backend.md](backend.md#forecast)); it never throws.
 
 | Page | Shows |
 |---|---|
@@ -167,9 +167,8 @@ Without the ML service, every page still loads and says "Forecast unavailable"; 
 | Text size | A slider with five stops: Standard (default, 100%), A little larger (106.25%), Large (112.5%), Larger (118.75%), Extra large (125%) | `mise_text` |
 | Font | IBM Plex Sans (default), Nunito, Elegant (Playfair Display headings, Plex for the rest), Atkinson Hyperlegible Next | `mise_font` |
 
-- **The themes suit different places:** Basil for any restaurant, Espresso for cafés (a latte: khaki white and milky coffee brown, with a thin line of milk foam under the top bar), Indigo for seafood and sushi, Neon (red and black, a red glow under the top bar) for bars.
-- **The font choices are a small row of four buttons**, each name written in its own font (the full name and a short description show on hover).
-- **Text size is a slider** under the fonts, drawn like the one in iPhone settings: a small A, a thin grey track with a tick at each of the five stops, a white round thumb with a soft shadow, a big A, no box around it, and the name of the current stop above it. It is the browser's own range input (styled by `.size-slider` in `globals.css`), so arrow keys, touch and screen readers work as usual.
+- **Themes** suit different places: Basil for any restaurant, Espresso for cafés, Indigo for seafood and sushi, Neon for bars.
+- **Controls:** the fonts are a row of four buttons, each name written in its own font. Text size is the browser's own range input (styled by `.size-slider` in `globals.css`), so arrow keys, touch and screen readers work as usual.
 - **No flash.** A small script in `<head>` (`THEME_SCRIPT` in `lib/theme.ts`) reads the cookies and sets `class="dark"`, `data-palette`, `data-text` and `data-font` on `<html>` before the page is painted. It only accepts values from the lists in `lib/theme.ts`, so a broken cookie means "default". "Same as this device" keeps following the device when it switches.
   - The server reads these cookies only on Settings (to mark the current choices), so About, Login and Logged out stay static.
 - **Colours are roles, never raw colours.** Components use roles such as `bg-card`, `text-muted-foreground`, `bg-warning-soft` or `bg-bar`. Each theme in `app/globals.css` is a block of those roles, with a light and a dark version, so a component never needs to know which theme is on. A Settings preview swatch carries `data-palette` itself, so it shows its theme on its own.
@@ -183,7 +182,7 @@ Without the ML service, every page still loads and says "Forecast unavailable"; 
 
 ## Logo
 
-Four tiles in a neat grid, one of them a basil leaf: "everything in its place", the meaning of *mise en place*. Chosen from five options on 13 Dec 2026.
+Four tiles in a neat grid, one of them a basil leaf: "everything in its place", the meaning of *mise en place*.
 
 | Where | File | Colours |
 |---|---|---|
@@ -207,36 +206,25 @@ npm run typecheck
 npm run lint
 ```
 
-Phase 4 added tests for the logic behind the pages:
+Tests for the logic behind the pages:
 
 | File | What it checks |
 |---|---|
 | `units.test.ts` | g/kg conversion, cutting off at 3 decimals, typed amounts |
-| `format.test.ts` | Dates, Bangkok times, "expires in" wording, baht |
+| `format.test.ts` | Dates, Bangkok times, "expires in" wording, baht, plus signs on differences |
 | `levels.test.ts` | Expiry colours and "below minimum" |
-| `page-guard.test.ts` | Who goes to `/login`, `/logged-out` or `/` |
-| `proxy.test.ts` (Phase 7) | Where the proxy runs (every app page, not the public pages, the API or files) and what it does (no login cookie: a 307 to `/login`; a login cookie: through to the page) |
-| `expiring-route.test.ts`, `recipe-drift-route.test.ts` | The two Phase 4 routes |
+| `page-guard.test.ts` | Who goes to `/login`, `/logged-out` or `/`; staff kept out of `viewReports` pages |
+| `proxy.test.ts` | Where the proxy runs (every app page, not the public pages, the API or files) and what it does (no login cookie: a 307 to `/login`; a login cookie: through to the page) |
+| `expiring-route.test.ts`, `recipe-drift-route.test.ts` | The expiry list and "uses more than its recipe" routes |
 | `recipe-page.test.ts` | Recipe difference and the 10% mark, recipe line counts |
 | `closing-page.test.ts` | Today's counts: newest per ingredient, only today, only this business |
 | `closing-reminder.test.ts` | When the popup and banner show, and where they stay quiet |
 | `theme.test.ts` | The head script, run in a pretend browser: mode, theme, text size and font |
 | `appearance.test.ts` | Every colour theme in the real stylesheet (complete, no meaning changed, readable) and every text size step |
-
-Phase 5 added:
-
-| File | What it checks |
-|---|---|
 | `menu-cost.test.ts` | The cost view (recipe and real cost, missing costs, no recipe, price 0), the report period, one dish in a period |
 | `waste-report.test.ts` | Waste and over-use on a hand-made history: only counted days, no corrections, no cost, totals, other businesses |
-| `sales-dashboard.test.ts` | Last 7 days vs the 7 before, sales per day with 0 days, Monday weeks, which dishes are listed and their order (by the last full week from Phase 7) |
-| `upload-sample.test.ts` (Phase 7) | Today's sample file: copied from the same weekday a week earlier (or the newest earlier day), dishes on the menu only, quoted names, passes the upload checks, staff allowed, 404 without sales; CSV writing and formula protection |
-| `format.test.ts`, `page-guard.test.ts` | Plus signs on differences; staff kept out of `viewReports` pages |
-
-Phase 6 added:
-
-| File | What it checks |
-|---|---|
+| `sales-dashboard.test.ts` | Last 7 days vs the 7 before, sales per day with 0 days, Monday weeks, which dishes are listed and their order |
+| `upload-sample.test.ts` | Today's sample file: copied from the same weekday a week earlier (or the newest earlier day), dishes on the menu only, quoted names, passes the upload checks, staff allowed, 404 without sales; CSV writing and formula protection |
 | `summaries.test.ts`, `summary-text.test.ts` | Summary periods and numbers on hand-made histories, clearing when sales change, the facts, the template and the number check |
 | `sales-summary.test.ts` | Writing a summary with a stand-in Claude: answers, failures, the number check, the daily limit (also 8 requests at once), the lock, the route, the day summary after an upload |
 | `summary-choice.test.ts` | The card's choice from the address bar, and when to offer "Try Claude again" |

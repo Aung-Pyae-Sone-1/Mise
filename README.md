@@ -55,7 +55,7 @@ Live, both run as Docker images on Google Cloud Run in Singapore, the database i
 | `db/` | Migrations, migration runner, constraint tests, demo seed |
 | `ml/` | Recipe learning notebook and the FastAPI service |
 | `data/` | Synthetic data generator, sample sales CSV, answer key |
-| `docs/` | Details for each part: [database](docs/db.md), [ML service](docs/ml.md), [backend](docs/backend.md), [frontend](docs/frontend.md), [deployment](docs/deployment.md), [retrying and testing again](docs/retry_test_again.md) |
+| `docs/` | Details for each part: [database](docs/db.md), [ML service](docs/ml.md), [backend](docs/backend.md), [frontend](docs/frontend.md), [deployment](docs/deployment.md), [operations](docs/operations.md) |
 | `.github/workflows/` | CI/CD (`ci.yml`: the tests on every push and pull request, then automatic deploys from `main`) and the nightly reset of the live demo data |
 
 ## Set up locally
@@ -166,4 +166,4 @@ The web tests use the database in `web/.env.local`. They need the migrations and
 - [docs/backend.md](docs/backend.md): code layout, database access, login, roles, request checks, API routes, stock rules, CSV upload, recipe learning in the app, report queries, sales summaries, change history, forecast, calling the private ML service, tests
 - [docs/deployment.md](docs/deployment.md): how the live demo runs on Cloud Run and Neon, accounts and permissions, settings and secrets, Docker images, deploying by hand, automatic deploys (CI/CD), first data load, money guards, live checks, limits
 - [docs/frontend.md](docs/frontend.md): pages, how a page checks the login, g/kg and money formatting, daily closing, reports and dashboard, charts, the sales summary card, the change history page, the forecast on the pages, the closing reminder, appearance (themes, text size, fonts), logo, tests, limits
-- [docs/retry_test_again.md](docs/retry_test_again.md): why a summary fell back to the template, resetting the live demo and the local database, running the tests again, checking the summaries live
+- [docs/operations.md](docs/operations.md): why a summary fell back to the template, resetting the live demo and the local database, running the tests again, checking the summaries live

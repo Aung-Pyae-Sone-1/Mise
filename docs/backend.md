@@ -2,20 +2,20 @@
 
 The API of the Next.js app in `web/`: route handlers under `web/app/api/`, with all SQL in `web/lib/queries/`.
 
-Built in Phase 3, extended in Phase 4 (two routes for the pages, two fixes), Phase 5 (report queries, no new routes) and Phase 6 (sales summaries, change history, forecast), on the database from [db.md](db.md) and the ML service from [ml.md](ml.md). Setup is in the [README](../README.md#4-web-app).
+It uses the database from [db.md](db.md) and the ML service from [ml.md](ml.md). Setup is in the [README](../README.md#4-web-app).
 
 ## Code layout
 
 | Path | Contents |
 |---|---|
 | `lib/db.ts` | One `pg` connection pool and `withTransaction()` |
-| `lib/queries/` | Typed query functions, one file per table group. Route handlers never build SQL. Phase 5 added `periods.ts`, `costs.ts`, `waste.ts` and `sales.ts` for the reports |
+| `lib/queries/` | Typed query functions, one file per table group. Route handlers never build SQL |
 | `lib/auth/` | Login check, wrong-password limit, permissions table, `requireUser()` |
 | `lib/validate.ts`, `lib/schemas.ts` | Request body size limits and Zod schemas |
 | `lib/csv.ts`, `lib/sales-csv.ts` | CSV parser and sales file checks |
 | `lib/ml.ts`, `lib/ml-auth.ts`, `lib/learning.ts` | ML service calls (recipe learning, forecast), the Google sign-in for those calls on Cloud Run, and the noise cutoff |
-| `lib/llm.ts`, `lib/sales-summary.ts`, `lib/summary-text.ts` | Phase 6: the Claude call, writing a summary, and its facts, template and number check |
-| `lib/forecast.ts` | Phase 6: days of stock left |
+| `lib/llm.ts`, `lib/sales-summary.ts`, `lib/summary-text.ts` | The Claude call, writing a summary, and its facts, template and number check |
+| `lib/forecast.ts` | Days of stock left |
 | `auth.ts` | Auth.js setup |
 | `app/api/` | Route handlers |
 | `tests/` | Vitest tests |
@@ -87,13 +87,13 @@ The permissions table lives in one file, `lib/auth/permissions.ts`:
 | `/api/recipes/learn` | POST | editMenu |
 | `/api/uploads` | GET / POST | viewDashboard / uploadSales |
 | `/api/uploads/preview` | POST | uploadSales |
-| `/api/uploads/sample` | GET | uploadSales (today's sample sales file, a CSV download; Phase 7) |
+| `/api/uploads/sample` | GET | uploadSales (today's sample sales file, a CSV download) |
 | `/api/uploads/[id]` | GET / PUT, DELETE | viewDashboard / deleteUpload |
 | `/api/settings/hours` | GET / PUT | viewDashboard / editSettings |
 | `/api/closing-status` | GET | viewDashboard |
 | `/api/expiring` | GET | viewDashboard (batches expiring within 7 days) |
 | `/api/recipe-drift` | GET | viewDashboard (dish lines more than 10% over the recipe, in one request) |
-| `/api/summaries` | POST | viewReports (write the sales summary of one period; Phase 6) |
+| `/api/summaries` | POST | viewReports (write the sales summary of one period) |
 
 ## Ingredients, deliveries and menu
 
@@ -134,7 +134,7 @@ Format: `date, item_name, quantity`, optional `price`, columns in any order. The
 - `sales.unit_price` is the CSV price, otherwise the menu price at import.
 - Replace (`PUT`, owner only) keeps the upload's id and swaps its sales. Delete removes the upload with its sales.
 
-**Today's sample file** (`GET /api/uploads/sample`, owner and staff; Phase 7). A visitor of the live demo has no sales file of their own, so the upload page links to one. `sampleSalesForDay()` in `lib/queries/uploads.ts` copies a real day of the business: the same weekday one week earlier (a normal day for this weekday), or, if that day had no sales, the newest earlier day that had. Only dishes on the menu, with their names exactly as on the menu, so the file passes the upload checks as it is (a test runs it through `prepareUpload()`). It is dated today's business day and sent as `text/csv` with `Content-Disposition: attachment` and `Cache-Control: no-store`. No earlier sales: 404.
+**Today's sample file** (`GET /api/uploads/sample`, owner and staff). A visitor of the live demo has no sales file of their own, so the upload page links to one. `sampleSalesForDay()` in `lib/queries/uploads.ts` copies a real day of the business: the same weekday one week earlier (a normal day for this weekday), or, if that day had no sales, the newest earlier day that had. Only dishes on the menu, with their names exactly as on the menu, so the file passes the upload checks as it is (a test runs it through `prepareUpload()`). It is dated today's business day and sent as `text/csv` with `Content-Disposition: attachment` and `Cache-Control: no-store`. No earlier sales: 404.
 
 `toCsvLine()` in `lib/csv.ts` writes each line: a field with a comma, a quote or a line break goes in double quotes (quotes doubled), and a name starting with `=`, `+`, `-`, `@` or a tab gets an apostrophe in front, so a spreadsheet opening the file never runs it as a formula ("CSV injection"; dish names are typed by people, and on the public demo by anyone).
 
@@ -144,9 +144,9 @@ Format: `date, item_name, quantity`, optional `price`, columns in any order. The
 
 ## Reports
 
-Added in Phase 5 for the money pages: cost and margin per dish, the waste report and the owner's dashboard. The pages are in [frontend.md](frontend.md#reports-and-dashboard).
+The money pages: cost and margin per dish, the waste report and the owner's dashboard. The pages are in [frontend.md](frontend.md#reports-and-dashboard).
 
-**No new API routes.** Phase 5 only reads, and pages read through the query functions on the server, so a route would be code with no caller. The pages check `viewReports` themselves (owner only), and the queries have their own tests.
+**No API routes.** These pages only read, and they read through the query functions on the server, so a route would be code with no caller. The pages check `viewReports` themselves (owner only), and the queries have their own tests.
 
 **Periods** (`periods.ts`): the last 7 or 28 days, **ending on the last day with uploaded sales**. Sales arrive once a day at closing, so a period ending "today" would show a fake drop every afternoon. `?days=` accepts only 7 or 28 (`lib/period.ts`).
 
@@ -175,7 +175,7 @@ On the committed demo data (all 55 usable days): waste ฿7,215.81 (minced beef 
 |---|---|---|
 | `salesSummary()` | The last 7 days against the 7 days before, with the change in % | `generate_series` for the two periods, `lag()` to compare them |
 | `dailySales()` | Sales per day, 0 for days without sales | `generate_series` of days, `LEFT JOIN` |
-| `weeklyDishSales()` | Sales per dish per week, Monday to Sunday: this week (so far) and the 4 before, with a total per week | `date_trunc('week')`, `sum() OVER (PARTITION BY week)`, sorted by the last full week (Phase 7) |
+| `weeklyDishSales()` | Sales per dish per week, Monday to Sunday: this week (so far) and the 4 before, with a total per week | `date_trunc('week')`, `sum() OVER (PARTITION BY week)`, sorted by the last full week |
 
 Every dish on the menu is listed, even with no sales; a dish taken off the menu only if it sold in those weeks.
 
@@ -183,7 +183,7 @@ Each rule above was checked by breaking it on purpose and watching a test fail. 
 
 ## Sales summaries
 
-Added in Phase 6 (feature 9). Our SQL computes every number; Claude only writes the words. The card that shows them is in [frontend.md](frontend.md#sales-summary-card).
+Our SQL computes every number; Claude only writes the words. The card that shows them is in [frontend.md](frontend.md#sales-summary-card).
 
 **Periods** (`summaryPeriods()` in `lib/queries/summaries.ts`): the newest day with sales; the last 4 **finished** Monday-to-Sunday weeks; the last 3 **finished** calendar months; each with at least one day of sales. A period still running is never offered, because its summary would be out of date the next evening. The route checks the requested period against this list itself.
 
@@ -209,16 +209,7 @@ Added in Phase 6 (feature 9). Our SQL computes every number; Claude only writes 
 
 **The number check** (`checkNumbers()`): every number in Claude's text must appear in the facts sent. `฿72,200.00` and `฿72,200` count as the same number. Small plain counts ("the top 3") are allowed, but never as money or a percentage, so "fell 38%" for a fact of 37.9% is refused.
 
-**The daily limit** (`bookClaudeCall()`), one statement, so two requests at once can never both take the last call:
-
-```sql
-INSERT INTO llm_usage (business_id, day, calls) VALUES ($1, business_day($1, now()), 1)
-ON CONFLICT (business_id, day) DO UPDATE SET calls = llm_usage.calls + 1
- WHERE llm_usage.calls < 30
-RETURNING calls
-```
-
-A row comes back only when a call was booked. Calls are booked before asking Claude, so failed calls count too. About $0.0003 per summary.
+**The daily limit** (`bookClaudeCall()`): one atomic upsert, so two requests at once can never both take the last call ([the query](db.md#4-the-daily-claude-limit-one-atomic-upsert)). Calls are booked before asking Claude, so failed calls count too. About $0.0003 per summary.
 
 **Saving** (`saveSummary()`): in one transaction, take an advisory lock for this business (`pg_advisory_xact_lock(7272, business_id)`), work the numbers out again and save only if they are the same as the ones the text was written from, then `INSERT … ON CONFLICT DO UPDATE … WHERE source = 'template'`: a template may be replaced, Claude's text never.
 
@@ -230,7 +221,7 @@ A row comes back only when a call was booked. Calls are booked before asking Cla
 
 ## Change history
 
-Added in Phase 6 (feature 11). Rows in `audit_log`, each written **in the same transaction** as its change (`writeAudit()` in `lib/queries/audit.ts`), one per field that really changed:
+Rows in `audit_log`, each written **in the same transaction** as its change (`writeAudit()` in `lib/queries/audit.ts`), one per field that really changed:
 
 | Change | Fields | By |
 |---|---|---|
@@ -246,9 +237,9 @@ Added in Phase 6 (feature 11). Rows in `audit_log`, each written **in the same t
 
 ## Forecast
 
-Added in Phase 6 (feature 12). Pages read it through `stockForecast()` in `lib/forecast.ts`; there is no new route or table.
+Pages read it through `stockForecast()` in `lib/forecast.ts`; there is no new route or table.
 
-1. **History** (`latestSalesRun()`): the latest **unbroken** run of days with sales of active dishes, at most 56 days. The ML service refuses missing days, and filling one with 0 would pretend nothing was sold. Gaps and islands: in an unbroken run, the day minus its row number stays the same, so that value names each run.
+1. **History** (`latestSalesRun()`): the latest **unbroken** run of days with sales of active dishes, at most 56 days. The ML service refuses missing days, and filling one with 0 would pretend nothing was sold. Found with gaps and islands ([the query](db.md#3-forecast-history-gaps-and-islands)).
 2. **Recipes** (`forecastRecipes()`): the real amount per serving, learned where found, else typed in. Active dishes and ingredients only.
 3. **The ML service** (`forecastUse()` in `lib/ml.ts`, 5-second timeout): the use of each ingredient on each of the next 14 days, from the day after the last uploaded sales day.
 4. **Days of stock left** (`daysOfStock()`): add up the use day by day and count the whole days the current stock covers. In whole thousandths, never JavaScript decimals (`2.007 * 1000` is `2007.0000000000002` in JavaScript). No use at all means no forecast.
@@ -268,7 +259,7 @@ On Cloud Run the ML service is private: Google lets a call through only if it ca
 4. A token lasts one hour. It is kept and reused until under 5 minutes are left, so a page does not wait for the metadata server on every forecast.
 5. No token (the metadata server fails) counts as "service not reachable": recipe learning answers 503, the forecast says "Forecast unavailable". The token is never written to the log.
 
-**Waking it early (Phase 8).** After a quiet period Cloud Run stops the ML service, and the first call then waits about 14 seconds while it starts: longer than the forecast's 5 seconds. So the login page calls `POST /api/ml/wake` when it opens. The route calls the service's `/health` (with the token, through `wakeMl()` in `lib/ml.ts`) and always answers `204` with no body, so it tells the caller nothing about the service. It waits for the answer (at most 20 seconds) before replying, because Cloud Run gives an instance CPU only while a request is open: work left running after the reply could stall before the call goes out. It is a POST, so robots that follow links never wake the service. Failures only go to the server log.
+**Waking it early.** After a quiet period Cloud Run stops the ML service, and the first call then waits about 14 seconds while it starts: longer than the forecast's 5 seconds. So the login page calls `POST /api/ml/wake` when it opens. The route calls the service's `/health` (with the token, through `wakeMl()` in `lib/ml.ts`) and always answers `204` with no body, so it tells the caller nothing about the service. It waits for the answer (at most 20 seconds) before replying, because Cloud Run gives an instance CPU only while a request is open: work left running after the reply could stall before the call goes out. It is a POST, so robots that follow links never wake the service. Failures only go to the server log.
 
 The Google side (the `mise-web` and `mise-ml` service accounts, the Cloud Run Invoker permission, the private service) is in [deployment.md](deployment.md#accounts-and-permissions).
 

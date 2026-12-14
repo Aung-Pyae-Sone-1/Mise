@@ -2,8 +2,6 @@
 
 PostgreSQL 16 with hand-written SQL migrations. There is no ORM: the web app uses the `pg` driver with parameterised queries only.
 
-Built in Phase 1 (migrations `001`–`011`). Phase 3 added `012`–`015` for the backend, Phase 4 added `016`, Phase 5 added `017`, and Phase 6 added `018`.
-
 Setup is in the [README](../README.md#1-database).
 
 ## Migrations
@@ -17,7 +15,7 @@ It also:
 
 An applied migration is never edited; a change gets a new numbered file.
 
-**Migrations on the live database (Phase 8).** Every automatic deploy runs `node migrate.js` on Neon *before* the new code goes live, and the old code keeps serving while the new version is checked, or for good if a check fails. So every migration must also work with the code that is already running ("expand and contract"):
+**Migrations on the live database.** Every automatic deploy runs `node migrate.js` on Neon *before* the new code goes live, and the old code keeps serving while the new version is checked, or for good if a check fails. So every migration must also work with the code that is already running ("expand and contract"):
 - **Expand first:** add new tables, new columns that are nullable or have a default, new views or functions. The old code simply does not use them.
 - **Contract later:** drop or rename a column or table only in a later deploy, after no running code uses it any more. A rename is: add the new column, write both, switch the reads, then drop the old one.
 - **No `CREATE INDEX CONCURRENTLY`** and other statements that cannot run inside a transaction: the runner puts each file in one.
@@ -130,9 +128,9 @@ A sales summary belongs to a **period**, not to one upload: the newest day, a fi
 
 The period CHECK uses `extract(isodow …)`, `extract(day …)` and `date + interval`, never `date_trunc` on a date: that returns a timestamp *with time zone*, so its answer would depend on the session's time zone.
 
-`llm_usage (business_id, day, calls)`, one row per business per business day, counts Claude calls for the limit of 30 a day (5 until 14 Dec 2026). It is counted up with one atomic upsert (see [backend.md](backend.md#sales-summaries)).
+`llm_usage (business_id, day, calls)`, one row per business per business day, counts Claude calls for the limit of 30 a day. It is counted up with one atomic upsert (see [backend.md](backend.md#sales-summaries)).
 
-`audit_log` was not changed: Phase 6 only writes more rows to it and reads it with keyset paging on the existing index `(business_id, at)` ([backend.md](backend.md#change-history)).
+`audit_log` is read with keyset paging on its index `(business_id, at)` ([backend.md](backend.md#change-history)).
 
 ## Constraint tests
 
@@ -163,7 +161,7 @@ The live database is rebuilt every night, so its dates, expiry alerts and foreca
 2. `node migrate.js`, in case a new migration came with the code.
 3. `db/reset_demo.sql`, in **one transaction**: `TRUNCATE businesses, login_failures RESTART IDENTITY CASCADE` (every business table goes with `businesses`; `schema_migrations` stays), then the new seed. If anything fails, nothing changes and the old demo data stays. The seed's own `BEGIN` prints one harmless warning, "there is already a transaction in progress", and its `COMMIT` commits everything together.
 
-The database address is the secret `DEMO_DATABASE_URL_DIRECT` of the GitHub environment `production`, which only `main` may use (until Phase 8 it was a repository secret): Neon's direct connection, because the migration runner holds a session lock. The first load on Neon was done by hand with the same script (14 Dec 2026), because scheduled jobs only run from `main`; see [deployment.md](deployment.md#first-data-load). The reset also clears the Claude limit and any blocked login, and gives the live site numbers that differ a little from this file (holidays fall on other days of the window).
+The database address is the secret `DEMO_DATABASE_URL_DIRECT` of the GitHub environment `production`, which only `main` may use: Neon's direct connection, because the migration runner holds a session lock. The first load on Neon was done by hand with the same script, because scheduled jobs only run from `main`; see [deployment.md](deployment.md#first-data-load). The reset also clears the Claude limit and any blocked login, and gives the live site numbers that differ a little from this file (holidays fall on other days of the window).
 
 ## Index check
 

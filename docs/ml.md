@@ -2,7 +2,7 @@
 
 Python in `ml/`: a notebook that builds and grades the method (`01_recipe_learning.ipynb`), and a small FastAPI service that wraps it (`ml/app/`).
 
-Built in Phase 2. Phase 3 connected recipe learning to the web app, and Phase 6 the forecast (see [Used by the web app](#used-by-the-web-app)). The service itself did not change in Phase 6.
+The web app uses it for recipe learning and for the stock forecast (see [Used by the web app](#used-by-the-web-app)).
 
 The service never touches the database. The web app sends it rows as JSON and gets results back. Setup is in the [README](../README.md#3-ml-service).
 
@@ -38,7 +38,7 @@ The 200 g ribeye is learned about 4% too low, because its sales rise and fall wi
 
 The service returns every non-zero value: 62 rows for 28 real recipe lines. The rest is small noise.
 
-Decided in Phase 3: the web app keeps a learned value only if the dish explains at least 5% of the ingredient's use:
+The web app keeps a learned value only if the dish explains at least 5% of the ingredient's use:
 
 ```
 share = (quantity per serving × servings sold) ÷ ingredient used
@@ -62,11 +62,11 @@ The holiday factor is estimated from the history (1.31 on the demo data; the gen
 | `POST /learn-recipes` | Daily actual usage per ingredient, daily sales per item | `recipes`: learned quantity per serving for each ingredient and item; `fits`: days used and typical daily miss per ingredient |
 | `POST /forecast` | Sales history, recipes, `horizon_days` (1 to 60, default 7) | The `holiday_factor` used, and for each future day: whether it is a holiday, forecast sales per item, forecast need per ingredient |
 
-The service refuses bad data with a 422 and a plain message.
-
-The interactive pages (`/docs`, `/redoc`, `/openapi.json`) are on by default and off when `MISE_ENV=production`, which the Docker image sets: the live service shows no list of its endpoints.
+The service refuses bad data with a 422 and a plain message:
 - `/learn-recipes`: under 28 days of usage, duplicate usage rows, usage days without sales, negative or non-numeric values. It does not check for missing days.
 - `/forecast`: under 14 days of sales, missing days, duplicate recipe rows, negative or non-numeric values.
+
+The interactive pages (`/docs`, `/redoc`, `/openapi.json`) are on by default and off when `MISE_ENV=production`, which the Docker image sets: the live service shows no list of its endpoints.
 
 The notebook's data posted to the running API gives the same answers as the notebook, to within 0.001.
 
@@ -82,7 +82,7 @@ The notebook's data posted to the running API gives the same answers as the note
 
 If the service is down the route answers 503; if it refuses the data, 422. Either way nothing changes. Through the app the demo data gives 28 saved values with the same drift as the notebook: +13.2% / +11.1% / +19.6%.
 
-**The forecast** (Phase 6) is read by the Inventory, ingredient and home pages ([backend.md](backend.md#forecast)):
+**The forecast** is read by the Inventory, ingredient and home pages ([backend.md](backend.md#forecast)):
 
 1. The web app sends the latest **unbroken** run of days with sales (at most 56 days, active dishes only), because `/forecast` refuses missing days and a missing day filled with 0 would pretend nothing was sold. Fewer than 14 days in a row: no call.
 2. Recipes are the real amount per serving: learned where found, else typed in.
