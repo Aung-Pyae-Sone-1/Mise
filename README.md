@@ -2,7 +2,7 @@
 
 # Mise
 
-Restaurant inventory web app that learns how much of each ingredient every menu item really uses, then shows cost, waste and expiry alerts.
+Restaurant inventory web app with a machine-learning service that learns how much of each ingredient every dish really uses, from the restaurant's own stock and sales history. It shows cost, waste and expiry alerts, forecasts when stock will run out, and uses Claude to write plain-language sales summaries (our SQL computes every number; Claude only writes the words).
 
 The name comes from *mise en place*, the chef's term for "everything in its place".
 
@@ -144,18 +144,7 @@ Stop it with Ctrl+C, then `docker compose --profile app down` (the data stays in
 
 ## Deployment
 
-The live demo runs on Google Cloud Run (web app public, ML service private), with Neon Postgres, secrets in Google Secret Manager, and a nightly GitHub Actions job that rebuilds the demo data. Images are built for Cloud Run's chips and uploaded from the project folder:
-
-```
-TAG=$(git rev-parse --short HEAD)
-REV=$(git rev-parse HEAD)
-docker buildx build --platform linux/amd64 --provenance=false --label org.opencontainers.image.revision=$REV -t asia-southeast1-docker.pkg.dev/mise-4444/mise/mise-ml:$TAG --push ml
-docker buildx build --platform linux/amd64 --provenance=false --label org.opencontainers.image.revision=$REV --build-arg SITE_URL=https://mise-web-435588767686.asia-southeast1.run.app -t asia-southeast1-docker.pkg.dev/mise-4444/mise/mise-web:$TAG --push web
-gcloud run deploy mise-ml --image=asia-southeast1-docker.pkg.dev/mise-4444/mise/mise-ml:$TAG
-gcloud run deploy mise-web --image=asia-southeast1-docker.pkg.dev/mise-4444/mise/mise-web:$TAG
-```
-
-Everything else (accounts, permissions, settings, secrets, the money guards, the first data load and the live checks) is in [docs/deployment.md](docs/deployment.md).
+The live demo runs as two Docker images on Google Cloud Run in Singapore: the web app is public, and the ML service is private (only the web app can call it, with a Google sign-in token). The database is Neon Postgres, secrets are kept in Google Secret Manager, and a nightly GitHub Actions job rebuilds the demo data. How it's built and deployed, the permissions, the cost guards and the live checks are in [docs/deployment.md](docs/deployment.md).
 
 ## Tests
 
