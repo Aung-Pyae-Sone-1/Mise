@@ -23,6 +23,7 @@ type Rule = "public" | "anyone logged in" | Action;
 
 const RULES: Record<string, Rule> = {
   "GET /api/health": "public",
+  "POST /api/ml/wake": "public", // wakes the ML service from the login page; answers 204, nothing else
   "GET /api/auth/[...nextauth]": "public", // Auth.js itself: sign in, sign out, session
   "POST /api/auth/[...nextauth]": "public",
   "GET /api/me": "anyone logged in",

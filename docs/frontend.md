@@ -19,7 +19,7 @@ Desktop first. Layouts use flex, grid and percentages with no fixed page widths,
 | Page | Address | Who | What it shows |
 |---|---|---|---|
 | About | `/about` | Everyone, no login | The problem, how it works in 3 steps, what it found in the demo bistro, tech stack, "Try the demo" |
-| Login | `/login` | Everyone | Username and password, the demo accounts. One message for every failure |
+| Login | `/login` | Everyone | Username and password, the demo accounts. One message for every failure. Opening it wakes the ML service in the background (`app/(public)/login/_components/wake-ml.tsx`, Phase 8) |
 | Logged out | `/logged-out` | Everyone | "You have been logged out", with a link to log in |
 | Home | `/` | Owner, staff | Greeting and business day, the closing card during the window, "Needs attention" alerts (with "out of stock or running out" from Phase 6). Owner only: the Sales summary card and the dashboard (below) |
 | Menu | `/menu` | Both (edit: owner) | Dishes with price, ingredient count and a recipe check; dishes taken off the menu; add a dish. Owner only: a margin column |
@@ -198,7 +198,7 @@ Four tiles in a neat grid, one of them a basil leaf: "everything in its place", 
 
 ## Tests
 
-From the project folder. `npm test` runs all 476 tests (backend and frontend together).
+From the project folder. `npm test` runs all 481 tests (backend and frontend together).
 
 ```
 cd web

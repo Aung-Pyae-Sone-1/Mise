@@ -71,6 +71,7 @@ The permissions table lives in one file, `lib/auth/permissions.ts`:
 | Route | Methods | Permission |
 |---|---|---|
 | `/api/health` | GET | Public |
+| `/api/ml/wake` | POST | Public (wakes the ML service; always answers 204) |
 | `/api/auth/[...nextauth]` | GET, POST | Public (Auth.js sign in and out) |
 | `/api/me` | GET | Anyone logged in |
 | `/api/ingredients` | GET / POST | viewDashboard / editInventory |
@@ -267,11 +268,13 @@ On Cloud Run the ML service is private: Google lets a call through only if it ca
 4. A token lasts one hour. It is kept and reused until under 5 minutes are left, so a page does not wait for the metadata server on every forecast.
 5. No token (the metadata server fails) counts as "service not reachable": recipe learning answers 503, the forecast says "Forecast unavailable". The token is never written to the log.
 
+**Waking it early (Phase 8).** After a quiet period Cloud Run stops the ML service, and the first call then waits about 14 seconds while it starts: longer than the forecast's 5 seconds. So the login page calls `POST /api/ml/wake` when it opens. The route calls the service's `/health` (with the token, through `wakeMl()` in `lib/ml.ts`) and always answers `204` with no body, so it tells the caller nothing about the service. It waits for the answer (at most 20 seconds) before replying, because Cloud Run gives an instance CPU only while a request is open: work left running after the reply could stall before the call goes out. It is a POST, so robots that follow links never wake the service. Failures only go to the server log.
+
 The Google side (the `mise-web` and `mise-ml` service accounts, the Cloud Run Invoker permission, the private service) is in [deployment.md](deployment.md#accounts-and-permissions).
 
 ## Tests
 
-From the project folder. `npm test` runs all 476 tests (backend and frontend together).
+From the project folder. `npm test` runs all 481 tests (backend and frontend together). The 4 contract tests in `tests/ml-contract.test.ts` call the real ML service instead of a stand-in, so they only run when `ML_CONTRACT_URL` is set (the `contract` job in CI does that).
 
 ```
 cd web

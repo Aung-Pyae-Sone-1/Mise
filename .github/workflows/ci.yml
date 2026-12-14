@@ -1,0 +1,415 @@
+# CI: the test suites on every push (any branch) and every pull request.
+# Four jobs run at the same time, each on a fresh GitHub machine (ubuntu-24.04):
+#   database  - migrations, then the 72 constraint tests (db/tests.sql)
+#   ml        - the ML service's own tests (pytest)
+#   web       - the web app's tests, type check, lint and production build
+#   contract  - the web app against the REAL ML service (tests/ml-contract.test.ts)
+# The database and the ML service exist only inside a job and are thrown away
+# after it. No secrets are used anywhere in this file.
+name: CI/CD
+
+on:
+  push:
+  pull_request:
+
+# Least privilege: the jobs may only read the repository. (The GitHub token is
+# not even kept on disk after checkout: persist-credentials: false.)
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the older, still-running check.
+# Pushes to branches are never cancelled.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Same versions as production: Node 22 (web/Dockerfile), Python 3.14
+# (ml/Dockerfile), Postgres 16 (Neon).
+env:
+  NODE_VERSION: "22"
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # The throwaway Postgres of this job. "trust" login: no password at all, so
+      # there is nothing secret here. Only this job can reach it; it is deleted after.
+      DATABASE_URL: postgres://mise@localhost:5432/mise_ci
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mise
+          POSTGRES_DB: mise_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mise -d mise_ci"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: db/package-lock.json
+
+      - name: Install psql if missing
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+
+      - name: Apply the migrations
+        working-directory: db
+        run: |
+          npm ci --omit=dev
+          node migrate.js
+
+      - name: Constraint tests
+        working-directory: db
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql
+
+  ml:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ml/requirements*.txt
+
+      - name: Install the service, the notebook tools and pytest
+        working-directory: ml
+        run: pip install -r requirements-dev.txt
+
+      - name: ML tests
+        working-directory: ml
+        run: pytest
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # The throwaway Postgres of this job. "trust" login: no password at all, so
+      # there is nothing secret here. Only this job can reach it; it is deleted after.
+      DATABASE_URL: postgres://mise@localhost:5432/mise_ci
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mise
+          POSTGRES_DB: mise_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mise -d mise_ci"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            db/package-lock.json
+            web/package-lock.json
+
+      - name: Install psql if missing
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+
+      # The web tests need the migrations and the demo seed (they log in as demo_owner).
+      - name: Apply the migrations and load the demo seed
+        working-directory: db
+        run: |
+          npm ci --omit=dev
+          node migrate.js
+          psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f seeds/001_demo.sql
+
+      - name: Install the web app
+        working-directory: web
+        run: npm ci
+
+      - name: Web tests
+        working-directory: web
+        run: npm test
+
+      - name: Type check
+        working-directory: web
+        run: npm run typecheck
+
+      - name: Lint
+        working-directory: web
+        run: npm run lint
+
+      # The same build as the Docker image (web/Dockerfile). SITE_URL is the live
+      # address, the same build value the image gets; it is not a secret.
+      - name: Production build
+        working-directory: web
+        env:
+          SITE_URL: https://mise-web-435588767686.asia-southeast1.run.app
+        run: npm run build
+
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # The throwaway Postgres of this job. "trust" login: no password at all, so
+      # there is nothing secret here. Only this job can reach it; it is deleted after.
+      DATABASE_URL: postgres://mise@localhost:5432/mise_ci
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mise
+          POSTGRES_DB: mise_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mise -d mise_ci"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            db/package-lock.json
+            web/package-lock.json
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ml/requirements*.txt
+
+      - name: Install psql if missing
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+
+      - name: Apply the migrations and load the demo seed
+        working-directory: db
+        run: |
+          npm ci --omit=dev
+          node migrate.js
+          psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f seeds/001_demo.sql
+
+      # Only requirements.txt: exactly the packages the ML image ships with.
+      # MISE_ENV=production: the same settings as the image (no /docs).
+      - name: Start the real ML service
+        working-directory: ml
+        env:
+          MISE_ENV: production
+        run: |
+          pip install -r requirements.txt
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/ml.log" 2>&1 &
+          curl --silent --show-error --fail --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/health
+
+      - name: Install the web app
+        working-directory: web
+        run: npm ci
+
+      - name: Contract tests (web app against the real ML service)
+        working-directory: web
+        env:
+          ML_CONTRACT_URL: http://127.0.0.1:8000
+        run: npx vitest run tests/ml-contract.test.ts
+
+      - name: Show the ML service's log if something failed
+        if: failure()
+        run: cat "$RUNNER_TEMP/ml.log"
+
+  # ---------------------------------------------------------------------------
+  # CD: only for a push to main, and only after all four test jobs passed.
+  # Order: migrations -> ML (deploy without traffic, check, switch) -> web (the
+  # same). A failed check stops the job, and traffic stays on the old version.
+  # The steps are explained in docs/deployment.md ("Automatic deploys").
+  deploy:
+    needs: [database, ml, web, contract]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    # The GitHub environment "production": only main may use it, and it holds the
+    # database secret. Google's login rule also requires it.
+    environment: production
+    # The only job that may ask GitHub for an ID card (id-token: write).
+    permissions:
+      contents: read
+      id-token: write
+    # Two quick merges deploy one after the other; a deploy is never cut off.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    # Addresses and names, not secrets. The only secret is the database address,
+    # given to the two steps that need it and nothing else.
+    env:
+      REGION: asia-southeast1
+      REGISTRY: asia-southeast1-docker.pkg.dev/mise-4444/mise
+      WEB_URL: https://mise-web-435588767686.asia-southeast1.run.app
+      ML_URL: https://mise-ml-ri3t5cstra-as.a.run.app
+      WIF_PROVIDER: projects/435588767686/locations/global/workloadIdentityPools/github/providers/mise-repo
+      DEPLOYER: mise-deployer@mise-4444.iam.gserviceaccount.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # TAG: the image tag (short commit). CR_TAG: the Cloud Run traffic tag that
+      # gives the new version its own test address (must start with a letter).
+      - name: Name this version
+        run: |
+          echo "TAG=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          echo "CR_TAG=c-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      # Workload Identity Federation: GitHub's ID card for this run is swapped for
+      # a 1-hour Google key for mise-deployer. No key file exists anywhere.
+      - name: Log in to Google as mise-deployer
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Let Docker upload to Artifact Registry
+        run: gcloud auth configure-docker asia-southeast1-docker.pkg.dev --quiet
+
+      # The same commands as a deploy by hand (docs/deployment.md, Images).
+      # GitHub's machine is amd64 like Cloud Run, so nothing is emulated.
+      - name: Build and upload the ML image
+        run: docker buildx build --platform linux/amd64 --provenance=false --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$REGISTRY/mise-ml:$TAG" --push ml
+
+      - name: Build and upload the web image
+        run: docker buildx build --platform linux/amd64 --provenance=false --label "org.opencontainers.image.revision=$GITHUB_SHA" --build-arg "SITE_URL=$WEB_URL" -t "$REGISTRY/mise-web:$TAG" --push web
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: db/package-lock.json
+
+      # Refuses to migrate unless the secret is the direct address of the Mise
+      # demo database. The address is never printed: its host is masked first,
+      # and psql's own errors (which name the host) are thrown away.
+      - name: Check the database secret points at the right database
+        env:
+          DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL_DIRECT }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "The production secret DEMO_DATABASE_URL_DIRECT is not set." >&2; exit 1
+          fi
+          host=${DATABASE_URL#*@}; host=${host%%[/:?]*}
+          echo "::add-mask::$host"
+          case "$host" in
+            *-pooler*) echo "The secret is Neon's POOLED address; migrations need the direct one." >&2; exit 1 ;;
+          esac
+          ask() { psql "$DATABASE_URL" -tAX -v ON_ERROR_STOP=1 -c "$1" 2>/dev/null; }
+          version=$(ask "SELECT current_setting('server_version_num')::int / 10000") \
+            || { echo "Could not connect to the database (details hidden)." >&2; exit 1; }
+          [ "$version" = "16" ] || { echo "Expected Postgres 16, found $version." >&2; exit 1; }
+          applied=$(ask "SELECT count(*) FROM schema_migrations") || applied=0
+          [ "$applied" -ge 18 ] || { echo "This database lacks the Mise migrations ($applied applied)." >&2; exit 1; }
+          demo=$(ask "SELECT count(*) FROM businesses WHERE name = 'Mise Trattoria'") || demo=0
+          [ "$demo" = "1" ] || { echo "This database does not hold the Mise demo business." >&2; exit 1; }
+          echo "Database checked: Postgres 16, $applied migrations applied, demo business present."
+
+      # Only new migrations; never the nightly reset. migrate.js holds a lock, so
+      # it waits if the 03:00 reset is running, and it skips applied files.
+      - name: Apply new migrations
+        working-directory: db
+        env:
+          DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL_DIRECT }}
+        run: |
+          npm ci --omit=dev
+          node migrate.js
+
+      - name: Deploy ML without traffic
+        run: gcloud run deploy mise-ml --image="$REGISTRY/mise-ml:$TAG" --region="$REGION" --no-traffic --tag="$CR_TAG" --quiet
+
+      # A 10-minute ID token for the ML check. The audience is the ML service's
+      # main address, as Cloud Run requires even for a tagged address.
+      - name: Get an ID token to call the private ML service
+        id: ml_token
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER }}
+          token_format: id_token
+          id_token_audience: ${{ env.ML_URL }}
+          id_token_include_email: true
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Check the new ML version on its own address
+        env:
+          ID_TOKEN: ${{ steps.ml_token.outputs.id_token }}
+        run: |
+          echo "::add-mask::$ID_TOKEN"
+          gcloud run services describe mise-ml --region="$REGION" --format=json > "$RUNNER_TEMP/ml.json"
+          url=$(jq -r --arg t "$CR_TAG" '.status.traffic[] | select(.tag == $t) | .url' "$RUNNER_TEMP/ml.json")
+          rev=$(jq -r --arg t "$CR_TAG" '.status.traffic[] | select(.tag == $t) | .revisionName' "$RUNNER_TEMP/ml.json")
+          [ -n "$url" ] && [ -n "$rev" ] || { echo "No address for tag $CR_TAG." >&2; exit 1; }
+          echo "ML_REV=$rev" >> "$GITHUB_ENV"
+          echo "New ML version $rev at $url"
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "$url/health")
+          [ "$code" = "403" ] || { echo "Without a token the ML service must answer 403, got $code." >&2; exit 1; }
+          body=$(curl -sS --fail --max-time 60 --retry 3 --retry-all-errors -H "Authorization: Bearer $ID_TOKEN" "$url/health")
+          [ "$body" = '{"status":"ok"}' ] || { echo "ML /health answered: $body" >&2; exit 1; }
+          echo "ML checks passed: 403 without a token, ok with one."
+
+      - name: Switch ML traffic to the new version
+        run: gcloud run services update-traffic mise-ml --region="$REGION" --to-revisions="$ML_REV=100" --remove-tags="$CR_TAG" --quiet
+
+      - name: Deploy web without traffic
+        run: gcloud run deploy mise-web --image="$REGISTRY/mise-web:$TAG" --region="$REGION" --no-traffic --tag="$CR_TAG" --quiet
+
+      # Logging in cannot be tested here: Auth.js sends the browser to the main
+      # address (AUTH_URL), which still serves the old version.
+      - name: Check the new web version on its own address
+        run: |
+          gcloud run services describe mise-web --region="$REGION" --format=json > "$RUNNER_TEMP/web.json"
+          url=$(jq -r --arg t "$CR_TAG" '.status.traffic[] | select(.tag == $t) | .url' "$RUNNER_TEMP/web.json")
+          rev=$(jq -r --arg t "$CR_TAG" '.status.traffic[] | select(.tag == $t) | .revisionName' "$RUNNER_TEMP/web.json")
+          [ -n "$url" ] && [ -n "$rev" ] || { echo "No address for tag $CR_TAG." >&2; exit 1; }
+          echo "WEB_REV=$rev" >> "$GITHUB_ENV"
+          echo "New web version $rev at $url"
+          body=$(curl -sS --fail --max-time 60 --retry 3 --retry-all-errors "$url/api/health")
+          [ "$body" = '{"status":"ok"}' ] || { echo "/api/health answered: $body" >&2; exit 1; }
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "$url/login")
+          [ "$code" = "200" ] || { echo "/login answered $code." >&2; exit 1; }
+          read -r code location < <(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" --max-time 30 "$url/inventory")
+          [ "$code" = "307" ] && [ "$location" = "$url/login" ] || { echo "/inventory answered $code to $location." >&2; exit 1; }
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 -X POST "$url/api/ml/wake")
+          [ "$code" = "204" ] || { echo "/api/ml/wake answered $code." >&2; exit 1; }
+          echo "Web checks passed: health (Neon and secrets), login page, redirect to login, ML wake-up."
+
+      - name: Switch web traffic to the new version
+        run: gcloud run services update-traffic mise-web --region="$REGION" --to-revisions="$WEB_REV=100" --remove-tags="$CR_TAG" --quiet
+
+      - name: Check the live site
+        run: |
+          body=$(curl -sS --fail --max-time 60 --retry 3 --retry-all-errors "$WEB_URL/api/health")
+          [ "$body" = '{"status":"ok"}' ] || { echo "Live /api/health answered: $body" >&2; exit 1; }
+          echo "Live: ML $ML_REV and web $WEB_REV, commit $TAG."

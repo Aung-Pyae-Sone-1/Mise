@@ -14,6 +14,7 @@ Browser ──https──> mise-web (Cloud Run, public)
                      └──> Claude API (sales summary text only)
 
 GitHub Actions (03:00 Bangkok, every night) ──> Neon (direct connection): rebuild the demo data
+GitHub Actions (every push to main, after the tests) ──> Artifact Registry, Neon migrations, Cloud Run: deploy
 ```
 
 | Piece | Where | Why |
@@ -23,6 +24,7 @@ GitHub Actions (03:00 Bangkok, every night) ──> Neon (direct connection): re
 | Database | Neon Free, Postgres 16, AWS Singapore | Next to the app, because one page runs many small queries |
 | Images | Artifact Registry, repository `mise`, Singapore | Private Docker storage next to Cloud Run |
 | Secrets | Secret Manager, Singapore | The database address, the login-cookie secret and the Claude key |
+| CI/CD | GitHub Actions, `.github/workflows/ci.yml` | The tests on every push and pull request; automatic deploys from `main` ([below](#automatic-deploys-cicd)) |
 | Nightly reset | GitHub Actions, `.github/workflows/reset-demo.yml` | Keeps dates and alerts current and undoes visitors' changes ([db.md](db.md#nightly-reset-of-the-live-demo)) |
 
 Project: `mise-4444` (number `435588767686`). Every Cloud Run command below uses region `asia-southeast1`, saved as the default with `gcloud config set run/region asia-southeast1`.
@@ -35,6 +37,7 @@ Each service runs as its own service account with only what it needs. Neither us
 |---|---|---|
 | `mise-web@mise-4444.iam.gserviceaccount.com` | `mise-web` | Read the 3 secrets (Secret Manager Secret Accessor, given on each secret, not on the project); call `mise-ml` (Cloud Run Invoker, given on that one service) |
 | `mise-ml@mise-4444.iam.gserviceaccount.com` | `mise-ml` | Nothing: the ML service only receives JSON and answers |
+| `mise-deployer@mise-4444.iam.gserviceaccount.com` | GitHub Actions deploys | Upload images and deploy the two services; details in [Automatic deploys](#automatic-deploys-cicd) |
 
 - `mise-web` is public ("Allow public access"; Cloud Run records it as `invoker-iam-disabled: 'true'`).
 - `mise-ml` is private (`--no-allow-unauthenticated`): Google refuses every call without a valid ID token before it reaches our code. The web app gets the token from the metadata server ([backend.md](backend.md#calling-the-private-ml-service)); no key file exists anywhere.
@@ -98,14 +101,16 @@ Applied with `gcloud artifacts repositories set-cleanup-policies mise --location
 
 ## Deploying a new version
 
-After building and uploading (above), from the project folder:
+Normally a merge into `main` deploys by itself ([Automatic deploys](#automatic-deploys-cicd)). By hand, after building and uploading (above), from the project folder, use the same steps as the deploy job. Since the first automatic deploy, traffic is pinned to a named version, so a plain `gcloud run deploy` would create a version that gets **no** visitors:
 
 ```
-gcloud run deploy mise-ml --image=asia-southeast1-docker.pkg.dev/mise-4444/mise/mise-ml:$TAG
-gcloud run deploy mise-web --image=asia-southeast1-docker.pkg.dev/mise-4444/mise/mise-web:$TAG
+gcloud run deploy mise-ml --image=asia-southeast1-docker.pkg.dev/mise-4444/mise/mise-ml:$TAG --no-traffic --tag=c-$TAG
+gcloud run services update-traffic mise-ml --to-latest --remove-tags=c-$TAG
+gcloud run deploy mise-web --image=asia-southeast1-docker.pkg.dev/mise-4444/mise/mise-web:$TAG --no-traffic --tag=c-$TAG
+gcloud run services update-traffic mise-web --to-latest --remove-tags=c-$TAG
 ```
 
-A redeploy keeps every other setting (accounts, variables, secrets, scaling). The first deploys used:
+Check each version on its tagged address (printed by the deploy) before its `update-traffic`. A redeploy keeps every other setting (accounts, variables, secrets, scaling). The first deploys used:
 
 ```
 gcloud run deploy mise-ml --image=…/mise-ml:TAG --service-account=mise-ml@mise-4444.iam.gserviceaccount.com --no-allow-unauthenticated --min-instances=0 --max-instances=2 --cpu=1 --memory=512Mi --cpu-boost
@@ -115,6 +120,74 @@ gcloud run services add-iam-policy-binding mise-ml --member=serviceAccount:mise-
 and, for `mise-web`, the Console ("Deploy container") with: image `mise-web:TAG`, name `mise-web`, region `asia-southeast1`, public access, request-based billing, min 0 / max 2 instances, port 8080, 1 CPU, 512 MiB, startup CPU boost, the 4 plain variables and 3 secrets above, service account `mise-web`.
 
 Service accounts take a moment to appear after they are created: a deploy in the same second can fail with `iam.serviceaccounts.actAs` denied ("or it may not exist"). Waiting a minute fixes it.
+
+## Automatic deploys (CI/CD)
+
+Added in Phase 8 (14 Dec 2026). One workflow, `.github/workflows/ci.yml`, runs on every push and every pull request. Its four test jobs run at the same time on fresh GitHub machines; the deploy job runs only for a push to `main`, and only after all four passed.
+
+| Job | What it does |
+|---|---|
+| `database` | A throwaway Postgres 16 (a GitHub service container, "trust" login with no password, deleted after the job); the migrations; the 72 constraint tests |
+| `ml` | Python 3.14; `requirements-dev.txt`; the 24 ML tests |
+| `web` | A throwaway Postgres 16 with the migrations and the demo seed; the 481 web tests, type check, lint and the production build |
+| `contract` | The real ML service (`requirements.txt` only, `MISE_ENV=production`) next to the demo seed; the 4 contract tests in `web/tests/ml-contract.test.ts`, which run the web app's own code against it. The other web tests use a stand-in, so they would not notice if the two stopped agreeing on the JSON |
+| `deploy` | Only on `main`: build, check, switch (below) |
+
+Same versions as production: Node 22, Python 3.14, Postgres 16. Every action is pinned to a full commit SHA (with the version in a comment), so a moved tag cannot change what runs. The jobs may only read the repository (`contents: read`), checkout does not keep GitHub's token on disk, and only the deploy job may ask for an ID token (`id-token: write`). Pull requests from forks get no secrets and no Google login.
+
+### How GitHub logs in to Google (no key file)
+
+**Workload Identity Federation.** For each run, GitHub signs a short ID card (an OIDC token) saying which repository, branch, event, workflow and environment it is. Google checks the signature and a rule, then hands out a key for `mise-deployer` that lasts one hour. Nothing that could be stolen is stored in GitHub.
+
+The rule (pool `github`, provider `mise-repo`) accepts a run only if all of these hold: repository id `1458146461` and owner id `101930261` (ids, not names: a deleted or renamed repository's name could be taken by someone else), branch `refs/heads/main`, event `push`, workflow `Aung-Pyae-Sone-1/Mise/.github/workflows/ci.yml@refs/heads/main`, environment `production`. Pull requests, other branches, other workflows and the nightly reset can never get a key.
+
+| Role of `mise-deployer` | Given on | Why |
+|---|---|---|
+| Workload Identity User | `mise-deployer` itself, for repository id 1458146461 only | GitHub runs from this repository may act as it |
+| Artifact Registry Writer | repository `mise` only | Upload images (Writer includes Reader) |
+| Cloud Run Developer | services `mise-web` and `mise-ml` only | Deploy new versions and move traffic. It cannot change who may call a service (no `setIamPolicy`), so it can never make `mise-ml` public |
+| Service Account User | accounts `mise-web` and `mise-ml` only | A new version runs as those accounts. It gives no other right on them |
+
+Nothing on the project. The deployer cannot read the secrets: Cloud Run reads them as `mise-web` when an instance starts. Known limit: whoever can push to `main` can ship code that runs as `mise-web`, and so reaches what `mise-web` reaches; that is true of any automatic deploy, which is why `main` is protected (below). Cloud Run Developer on a service also allows deleting it.
+
+**GitHub settings.** The environment `production` may only be used from `main` and holds the secret `DEMO_DATABASE_URL_DIRECT` (Neon's direct address, used by the deploy and the nightly reset). A ruleset on `main`: changes only through a pull request (0 approvals, so a single developer can merge) whose `database`, `ml`, `web` and `contract` checks passed; no force pushes; `main` cannot be deleted.
+
+Set up on 14 Dec 2026 with (from any folder):
+
+```
+gcloud services enable iamcredentials.googleapis.com sts.googleapis.com iam.googleapis.com
+gcloud iam workload-identity-pools create github --location=global --display-name="GitHub Actions"
+gcloud iam workload-identity-pools providers create-oidc mise-repo --location=global --workload-identity-pool=github --display-name="Mise repository" --issuer-uri="https://token.actions.githubusercontent.com" --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.repository=assertion.repository,attribute.ref=assertion.ref,attribute.environment=assertion.environment" --attribute-condition="assertion.repository_id == '1458146461' && assertion.repository_owner_id == '101930261' && assertion.ref == 'refs/heads/main' && assertion.event_name == 'push' && assertion.workflow_ref == 'Aung-Pyae-Sone-1/Mise/.github/workflows/ci.yml@refs/heads/main' && assertion.environment == 'production'"
+gcloud iam service-accounts create mise-deployer --display-name="Deploys Mise from GitHub Actions"
+gcloud iam service-accounts add-iam-policy-binding mise-deployer@mise-4444.iam.gserviceaccount.com --role=roles/iam.workloadIdentityUser --member="principalSet://iam.googleapis.com/projects/435588767686/locations/global/workloadIdentityPools/github/attribute.repository_id/1458146461"
+gcloud artifacts repositories add-iam-policy-binding mise --location=asia-southeast1 --member=serviceAccount:mise-deployer@mise-4444.iam.gserviceaccount.com --role=roles/artifactregistry.writer
+gcloud run services add-iam-policy-binding mise-web --region=asia-southeast1 --member=serviceAccount:mise-deployer@mise-4444.iam.gserviceaccount.com --role=roles/run.developer
+gcloud run services add-iam-policy-binding mise-ml --region=asia-southeast1 --member=serviceAccount:mise-deployer@mise-4444.iam.gserviceaccount.com --role=roles/run.developer
+gcloud iam service-accounts add-iam-policy-binding mise-web@mise-4444.iam.gserviceaccount.com --member=serviceAccount:mise-deployer@mise-4444.iam.gserviceaccount.com --role=roles/iam.serviceAccountUser
+gcloud iam service-accounts add-iam-policy-binding mise-ml@mise-4444.iam.gserviceaccount.com --member=serviceAccount:mise-deployer@mise-4444.iam.gserviceaccount.com --role=roles/iam.serviceAccountUser
+```
+
+### What the deploy job does
+
+1. Log in to Google as `mise-deployer` (the ID card above).
+2. Build and upload both images with the same commands as a deploy by hand: `linux/amd64` (GitHub's machine is amd64, so nothing is emulated), `--provenance=false`, the revision label, `SITE_URL` for the web image, the short commit as the tag.
+3. Check the database secret without printing it: Neon's direct address (no `-pooler`), Postgres 16, the Mise migrations and the demo business present. Then `node migrate.js`: new migrations only, never the nightly reset. The migrations run *before* the new code, so they must work with the old code too ([db.md](db.md#migrations)).
+4. `mise-ml`: deploy **without traffic** (`--no-traffic`) under a tag (`c-` and the short commit), which gives the new version its own address. Check it there: `/health` without a token must answer `403` (the service is still private) and with the deployer's ID token `{"status":"ok"}`. The token's audience is the ML service's main address, as Cloud Run requires even for a tagged address. Then switch all traffic to that version and remove the tag.
+5. `mise-web`: the same, checked on its own address: `/api/health` (it starts, reads the secrets, reaches Neon), `/login` answers `200`, `/inventory` answers `307` to `/login`, `POST /api/ml/wake` answers `204`. Logging in cannot be checked there: Auth.js sends the browser to the main address (`AUTH_URL`), which still serves the old version. Then switch all traffic and remove the tag.
+6. Check `/api/health` on the live address.
+
+ML goes first because the web app always calls the ML service's main address: new web code is checked against the new ML service. Deploys never overlap (a concurrency group), and one is never cut off halfway.
+
+**If a check fails,** the job stops before the switch: visitors keep the old version, and nothing needs undoing. If the web check fails after the ML switch, the live site runs the new ML service with the old web app, so ML changes must stay backward compatible too. A failed version keeps its tag (its own address) for looking into; remove it with `gcloud run services update-traffic SERVICE --remove-tags=TAG`.
+
+**If a problem shows up after the switch,** roll forward (decided 14 Dec 2026): fix it, or `git revert` the commit, and merge; CI/CD deploys the fix in about 10 minutes. Switching traffic back to the previous version by hand is possible only while its image still exists:
+
+```
+gcloud run revisions list --service=mise-web --region=asia-southeast1 --format="table(name,active)"
+gcloud run services update-traffic mise-web --region=asia-southeast1 --to-revisions=REVISION=100
+```
+
+The cleanup rule deletes older images after about a day, and Cloud Run keeps its own copy of an image only while a serving version uses it, so this is reliable only for a version that served shortly before.
 
 ## First data load
 
@@ -127,7 +200,9 @@ node migrate.js
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f reset_demo.sql
 ```
 
-Result: 18 migrations applied; 1 business, 2 users, 612 sales, last sale 12 Dec 2026 (the committed seed). The nightly job needs the same direct address as the repository secret `DEMO_DATABASE_URL_DIRECT` (GitHub → Settings → Secrets and variables → Actions).
+Result: 18 migrations applied; 1 business, 2 users, 612 sales, last sale 12 Dec 2026 (the committed seed). The nightly job needs the same direct address as the secret `DEMO_DATABASE_URL_DIRECT` (first a repository secret; since Phase 8 a secret of the GitHub environment `production`: Settings → Environments → production).
+
+The secret was added on 14 Dec 2026 and the job was run once by hand (Actions → Reset demo data → Run workflow, branch `main`): green in 29 seconds, all 18 migrations skipped (already applied), and the newest upload on the live site was 13 Dec 2026 (yesterday in Bangkok).
 
 ## Money guards
 
@@ -157,12 +232,21 @@ Cloud Run's free allowance each month (requests, CPU and memory time), Artifact 
 | Settings | `mise-web` runs as `mise-web`, `maxScale: '2'`, startup CPU boost, 1 CPU, 512 MiB; the 3 secrets appear only as names |
 | Logs | No warnings or errors from these tests (`gcloud logging read … severity>=WARNING`) |
 | ML service, awake | `/health` answers in 0.19–0.32 s |
+| ML service, waking up (after a long idle period) | `/health` answered in 13.9 s; called again at once, 0.27 s |
 
-The ML wake-up time after a long idle period (the forecast waits at most 5 seconds) is still to be measured with `curl -w "%{time_total}"` after 20 quiet minutes, or read from the Container startup latency chart in the Console.
+The wake-up time is above the 5 seconds the forecast waits (`web/lib/ml.ts`): Cloud Run first starts a container, then Python loads pandas, numpy and scipy before the service can answer. It was measured from the Mac with the student's own Google login (an owner may call the private service), once after a long quiet period and then again at once:
+
+```
+ML_URL=https://mise-ml-ri3t5cstra-as.a.run.app
+curl -s -o /dev/null -w "cold: %{http_code} in %{time_total}s\n" -H "Authorization: Bearer $(gcloud auth print-identity-token)" $ML_URL/health
+curl -s -o /dev/null -w "warm: %{http_code} in %{time_total}s\n" -H "Authorization: Bearer $(gcloud auth print-identity-token)" $ML_URL/health
+```
+
+The token is made before `curl` starts, so `time_total` is the call alone.
 
 ## Known limits of the public demo
 
 - Anyone can use up the day's 5 Claude summaries; after that everyone gets the template until the next business day.
 - Anyone can block `demo_owner` for 15 minutes with 5 wrong passwords.
 - Visitors' changes stay until the nightly reset.
-- Deploys are done by hand from the Mac (Phase 8 adds CI/CD).
+- The first forecast after the ML service has been idle says "Forecast unavailable": waking up takes about 14 seconds and the forecast waits 5. The timeout stays 5 seconds so a page never hangs. Since Phase 8 opening the login page wakes the service (`POST /api/ml/wake`), so this mostly hits visitors who come back with a login cookie and skip the login page.

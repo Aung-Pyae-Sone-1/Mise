@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LogoMark } from "@/components/logo";
 import { LoginForm } from "./_components/login-form";
+import { WakeMl } from "./_components/wake-ml";
 
 export const metadata: Metadata = { title: "Log in" };
 
@@ -23,6 +24,7 @@ export default function LoginPage() {
       </header>
       <main className="flex flex-1 justify-center px-6 pt-12 pb-16">
         <LoginForm />
+        <WakeMl />
       </main>
     </div>
   );
