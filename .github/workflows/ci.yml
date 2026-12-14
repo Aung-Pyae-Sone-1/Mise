@@ -1,0 +1,242 @@
+# CI: the test suites on every push (any branch) and every pull request.
+# Four jobs run at the same time, each on a fresh GitHub machine (ubuntu-24.04):
+#   database  - migrations, then the 72 constraint tests (db/tests.sql)
+#   ml        - the ML service's own tests (pytest)
+#   web       - the web app's tests, type check, lint and production build
+#   contract  - the web app against the REAL ML service (tests/ml-contract.test.ts)
+# The database and the ML service exist only inside a job and are thrown away
+# after it. No secrets are used anywhere in this file.
+name: CI/CD
+
+on:
+  push:
+  pull_request:
+
+# Least privilege: the jobs may only read the repository. (The GitHub token is
+# not even kept on disk after checkout: persist-credentials: false.)
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the older, still-running check.
+# Pushes to branches are never cancelled.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Same versions as production: Node 22 (web/Dockerfile), Python 3.14
+# (ml/Dockerfile), Postgres 16 (Neon).
+env:
+  NODE_VERSION: "22"
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # The throwaway Postgres of this job. "trust" login: no password at all, so
+      # there is nothing secret here. Only this job can reach it; it is deleted after.
+      DATABASE_URL: postgres://mise@localhost:5432/mise_ci
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mise
+          POSTGRES_DB: mise_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mise -d mise_ci"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: db/package-lock.json
+
+      - name: Install psql if missing
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+
+      - name: Apply the migrations
+        working-directory: db
+        run: |
+          npm ci --omit=dev
+          node migrate.js
+
+      - name: Constraint tests
+        working-directory: db
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql
+
+  ml:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ml/requirements*.txt
+
+      - name: Install the service, the notebook tools and pytest
+        working-directory: ml
+        run: pip install -r requirements-dev.txt
+
+      - name: ML tests
+        working-directory: ml
+        run: pytest
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # The throwaway Postgres of this job. "trust" login: no password at all, so
+      # there is nothing secret here. Only this job can reach it; it is deleted after.
+      DATABASE_URL: postgres://mise@localhost:5432/mise_ci
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mise
+          POSTGRES_DB: mise_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mise -d mise_ci"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            db/package-lock.json
+            web/package-lock.json
+
+      - name: Install psql if missing
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+
+      # The web tests need the migrations and the demo seed (they log in as demo_owner).
+      - name: Apply the migrations and load the demo seed
+        working-directory: db
+        run: |
+          npm ci --omit=dev
+          node migrate.js
+          psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f seeds/001_demo.sql
+
+      - name: Install the web app
+        working-directory: web
+        run: npm ci
+
+      - name: Web tests
+        working-directory: web
+        run: npm test
+
+      - name: Type check
+        working-directory: web
+        run: npm run typecheck
+
+      - name: Lint
+        working-directory: web
+        run: npm run lint
+
+      # The same build as the Docker image (web/Dockerfile). SITE_URL is the live
+      # address, the same build value the image gets; it is not a secret.
+      - name: Production build
+        working-directory: web
+        env:
+          SITE_URL: https://mise-web-435588767686.asia-southeast1.run.app
+        run: npm run build
+
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # The throwaway Postgres of this job. "trust" login: no password at all, so
+      # there is nothing secret here. Only this job can reach it; it is deleted after.
+      DATABASE_URL: postgres://mise@localhost:5432/mise_ci
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mise
+          POSTGRES_DB: mise_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mise -d mise_ci"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            db/package-lock.json
+            web/package-lock.json
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ml/requirements*.txt
+
+      - name: Install psql if missing
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+
+      - name: Apply the migrations and load the demo seed
+        working-directory: db
+        run: |
+          npm ci --omit=dev
+          node migrate.js
+          psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -f seeds/001_demo.sql
+
+      # Only requirements.txt: exactly the packages the ML image ships with.
+      # MISE_ENV=production: the same settings as the image (no /docs).
+      - name: Start the real ML service
+        working-directory: ml
+        env:
+          MISE_ENV: production
+        run: |
+          pip install -r requirements.txt
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/ml.log" 2>&1 &
+          curl --silent --show-error --fail --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/health
+
+      - name: Install the web app
+        working-directory: web
+        run: npm ci
+
+      - name: Contract tests (web app against the real ML service)
+        working-directory: web
+        env:
+          ML_CONTRACT_URL: http://127.0.0.1:8000
+        run: npx vitest run tests/ml-contract.test.ts
+
+      - name: Show the ML service's log if something failed
+        if: failure()
+        run: cat "$RUNNER_TEMP/ml.log"
