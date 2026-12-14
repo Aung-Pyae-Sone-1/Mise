@@ -61,7 +61,7 @@ export async function updateMenuItem(
 
 // A dish "uses more than its recipe" when the learned amount of an ingredient is
 // MORE than this many percent above the typed-in recipe amount (plan, section 2).
-// Recipe learning is off by 3.3% on average and 9.4% at worst on the demo data,
+// Recipe learning is off by 3.0% on average and 9.7% at worst on the demo data,
 // so a smaller limit would mark dishes that are fine.
 export const OVER_RECIPE_LIMIT_PERCENT = 10;
 

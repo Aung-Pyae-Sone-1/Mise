@@ -308,6 +308,25 @@
   box-shadow: inset 0 -2px 0 oklch(0.88 0.035 80);
 }
 
+/* The logo (components/logo.tsx) takes its colours from where it sits: tiles in
+   the text colour, the leaf a mix of that and the theme colour, so it follows
+   every theme in light and dark. The vein is cut out in the background colour. */
+.logo-on-bar {
+  color: var(--bar-foreground);
+  --logo-leaf: color-mix(in oklab, var(--bar-foreground) 45%, var(--primary));
+  --logo-cut: var(--bar);
+}
+.logo-on-page {
+  color: var(--primary);
+  --logo-leaf: color-mix(in oklab, var(--primary) 55%, var(--background));
+  --logo-cut: var(--background);
+}
+/* In dark mode the leaf mixes toward the light text instead, so it stays the
+   brighter part of the logo, as it is on the top bar. */
+.dark .logo-on-page {
+  --logo-leaf: color-mix(in oklab, var(--primary) 55%, var(--foreground));
+}
+
 /* Neon: a red glow under the top bar, for the night-bar feel. */
 [data-palette="neon"] .top-bar {
   box-shadow: 0 1px 0 var(--primary), 0 6px 22px -8px var(--primary);

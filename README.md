@@ -1,10 +1,14 @@
+<p><img src="web/app/icon.svg" width="72" height="72" alt="Mise logo: four tiles, one of them a basil leaf"></p>
+
 # Mise
 
 Restaurant inventory web app that learns how much of each ingredient every menu item really uses, then shows cost, waste and expiry alerts.
 
 The name comes from *mise en place*, the chef's term for "everything in its place".
 
-Status: in development. Phase 1 (database), Phase 2 (recipe learning and forecast), Phase 3 (backend API), Phase 4 (frontend), Phase 5 (cost, waste and sales reports) and Phase 6 (AI sales summaries, change history, stock forecast) are built. Next is Phase 7: fresh demo data, deployment, screenshots and a demo video.
+**Live demo: https://mise-web-435588767686.asia-southeast1.run.app** (log in as `demo_owner` / `owner123` or `demo_staff` / `staff123`; the synthetic data is rebuilt every night).
+
+Status: Phases 1–7 are built: database, recipe learning and forecast, backend API, frontend, cost and waste reports, AI sales summaries, and deployment on Google Cloud Run. Next: Phase 8 (CI/CD: tests on every push, automatic deploys) and Phase 9 (screenshots, schema diagram, demo video).
 
 ## What it does
 
@@ -39,6 +43,8 @@ Browser → Next.js (pages, API routes, login, role checks) → PostgreSQL
 
 Only the Next.js app talks to the database. The ML service receives rows as JSON and never reads the database.
 
+Live, both run as Docker images on Google Cloud Run in Singapore, the database is Neon Postgres, and the ML service is private (only the web app may call it); details in [docs/deployment.md](docs/deployment.md).
+
 ## Repository layout
 
 | Folder | Contents |
@@ -47,7 +53,8 @@ Only the Next.js app talks to the database. The ML service receives rows as JSON
 | `db/` | Migrations, migration runner, constraint tests, demo seed |
 | `ml/` | Recipe learning notebook and the FastAPI service |
 | `data/` | Synthetic data generator, sample sales CSV, answer key |
-| `docs/` | Details for each part: [database](docs/db.md), [ML service](docs/ml.md), [backend](docs/backend.md), [frontend](docs/frontend.md) |
+| `docs/` | Details for each part: [database](docs/db.md), [ML service](docs/ml.md), [backend](docs/backend.md), [frontend](docs/frontend.md), [deployment](docs/deployment.md) |
+| `.github/workflows/` | The nightly reset of the live demo data |
 
 ## Set up locally
 
@@ -73,7 +80,7 @@ npm run migrate
 
 ### 2. Demo data
 
-Load it into a freshly migrated, empty database. To fix the end date, run `python generate.py --end 2026-11-28` instead.
+Load it into a freshly migrated, empty database. To fix the end date, run `python generate.py --end 2026-12-12` instead.
 
 ```
 cd data
@@ -103,12 +110,12 @@ The server checks the role on every request, so staff can't reach owner pages or
 
 ### 3. ML service
 
-The service runs on http://127.0.0.1:8000, with interactive docs at `/docs`.
+The service runs on http://127.0.0.1:8000, with interactive docs at `/docs`. `requirements-dev.txt` installs the service plus the notebook and the tests; `requirements.txt` alone is the service (what the Docker image installs).
 
 ```
 cd ml
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 uvicorn app.main:app --reload
 ```
 
@@ -125,13 +132,38 @@ npm run dev
 
 `.env.local` is git-ignored. `ML_SERVICE_URL` points at the ML service from step 3. `ANTHROPIC_API_KEY` is optional: without it, sales summaries are written from a template. The app reads it when it starts.
 
+### Or: run everything with Docker
+
+Instead of steps 3 and 4, Docker Compose can run the whole app in containers: Postgres, a one-off setup (migrations, then the demo seed if the database has no demo business yet), the ML service and the web app. It uses the same database volume as step 1, so data already there is kept. Set `AUTH_SECRET` in `.env` first (`ANTHROPIC_API_KEY` is optional, as above). The app runs on http://localhost:3001, so it never clashes with `npm run dev` on 3000.
+
+```
+docker compose --profile app up --build
+```
+
+Stop it with Ctrl+C, then `docker compose --profile app down` (the data stays in the volume). In the containers the ML service has no `/docs` page (`MISE_ENV=production`) and is not reachable from your computer, only from the web app.
+
+## Deployment
+
+The live demo runs on Google Cloud Run (web app public, ML service private), with Neon Postgres, secrets in Google Secret Manager, and a nightly GitHub Actions job that rebuilds the demo data. Images are built for Cloud Run's chips and uploaded from the project folder:
+
+```
+TAG=$(git rev-parse --short HEAD)
+REV=$(git rev-parse HEAD)
+docker buildx build --platform linux/amd64 --provenance=false --label org.opencontainers.image.revision=$REV -t asia-southeast1-docker.pkg.dev/mise-4444/mise/mise-ml:$TAG --push ml
+docker buildx build --platform linux/amd64 --provenance=false --label org.opencontainers.image.revision=$REV --build-arg SITE_URL=https://mise-web-435588767686.asia-southeast1.run.app -t asia-southeast1-docker.pkg.dev/mise-4444/mise/mise-web:$TAG --push web
+gcloud run deploy mise-ml --image=asia-southeast1-docker.pkg.dev/mise-4444/mise/mise-ml:$TAG
+gcloud run deploy mise-web --image=asia-southeast1-docker.pkg.dev/mise-4444/mise/mise-web:$TAG
+```
+
+Everything else (accounts, permissions, settings, secrets, the money guards, the first data load and the live checks) is in [docs/deployment.md](docs/deployment.md).
+
 ## Tests
 
 | Part | Command | Checks |
 |---|---|---|
 | Database | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql` (from `db/`) | 72 constraint tests, rolled back at the end |
-| ML service | `pytest` (from `ml/`) | 22 tests |
-| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 447 tests |
+| ML service | `pytest` (from `ml/`) | 24 tests |
+| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 476 tests |
 
 The web tests use the database in `web/.env.local`. They need the migrations and the demo seed, create their own small test businesses and remove them afterwards. They never call the ML service or the Claude API (both are replaced by stand-ins).
 
@@ -140,4 +172,5 @@ The web tests use the database in `web/.env.local`. They need the migrations and
 - [docs/db.md](docs/db.md): tables, design choices, migrations, business day, daily usage view, cost per dish view, sales summaries, index check
 - [docs/ml.md](docs/ml.md): how recipes are learned, results on the demo data, forecast, endpoints
 - [docs/backend.md](docs/backend.md): login, roles, API routes, stock rules, CSV upload, recipe learning in the app, report queries, sales summaries, change history, forecast, tests
+- [docs/deployment.md](docs/deployment.md): how the live demo runs on Cloud Run and Neon, accounts and permissions, settings and secrets, building and deploying, money guards, live checks, limits
 - [docs/frontend.md](docs/frontend.md): pages, how a page checks the login, g/kg and money formatting, daily closing, reports and dashboard, charts, the sales summary card, the change history page, the forecast on the pages, the closing reminder, appearance (themes, text size, fonts), tests

@@ -64,3 +64,25 @@ def test_forecast_horizon_is_limited(make_history):
             "recipes": [{"ingredient_id": 1, "menu_item_id": 1, "qty": 100.0}],
             "horizon_days": 500}
     assert client.post("/forecast", json=body).status_code == 422
+
+def test_docs_are_on_by_default():
+    # locally the interactive docs help; MISE_ENV is not set in the tests
+    assert client.get("/docs").status_code == 200
+    assert client.get("/openapi.json").status_code == 200
+
+
+def test_docs_are_off_in_production(monkeypatch):
+    # the Docker image sets MISE_ENV=production; the setting is read when the app is made
+    import importlib
+
+    import app.main as main
+
+    monkeypatch.setenv("MISE_ENV", "production")
+    try:
+        prod = TestClient(importlib.reload(main).app)
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            assert prod.get(path).status_code == 404, path
+        assert prod.get("/health").json() == {"status": "ok"}  # the service itself still works
+    finally:
+        monkeypatch.delenv("MISE_ENV")
+        importlib.reload(main)

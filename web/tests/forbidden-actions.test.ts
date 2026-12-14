@@ -51,6 +51,7 @@ const RULES: Record<string, Rule> = {
   "GET /api/uploads": "viewDashboard",
   "POST /api/uploads": "uploadSales",
   "POST /api/uploads/preview": "uploadSales",
+  "GET /api/uploads/sample": "uploadSales", // today's sample file (Phase 7)
   "GET /api/uploads/[id]": "viewDashboard",
   "PUT /api/uploads/[id]": "deleteUpload",
   "DELETE /api/uploads/[id]": "deleteUpload",

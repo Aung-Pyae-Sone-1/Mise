@@ -1,0 +1,10 @@
+# Everything for working on ml/: the service (requirements.txt), plus the
+# notebook (JupyterLab and the database connection) and the tests.
+-r requirements.txt
+sqlalchemy
+psycopg2-binary
+python-dotenv
+jupyterlab
+ipykernel
+httpx2
+pytest

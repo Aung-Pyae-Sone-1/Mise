@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LogoMark } from "@/components/logo";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +27,12 @@ export default function AboutPage() {
   return (
     <div className="flex flex-1 flex-col">
       <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-5">
-        <span className="text-xl font-bold tracking-wide">Mise</span>
+        <span className="inline-flex items-center gap-2.5 text-xl font-bold tracking-wide">
+          <span className="logo-on-page inline-flex">
+            <LogoMark size={28} />
+          </span>
+          Mise
+        </span>
         <Link href="/" className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4")}>
           Open the app
         </Link>

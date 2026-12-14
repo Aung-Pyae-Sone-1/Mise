@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { LogoMark } from "@/components/logo";
 import { LogOutButton } from "@/components/log-out-button";
 import { NavLinks } from "@/components/nav-links";
 import { UnitSwitch } from "@/components/unit-switch";
@@ -16,7 +17,8 @@ export function TopBar({ user, units }: { user: ActiveUser; units: UnitChoice })
     // the browser always draws on top of everything, so it still covers the bar).
     <header className="top-bar sticky top-0 z-40 bg-bar text-bar-foreground">
       <nav aria-label="Main" className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center gap-2 px-6">
-        <Link href="/" className="mr-3 py-2 text-xl font-bold tracking-wide text-bar-foreground">
+        <Link href="/" className="logo-on-bar mr-3 inline-flex items-center gap-2.5 py-2 text-xl font-bold tracking-wide text-bar-foreground">
+          <LogoMark size={26} />
           Mise
         </Link>
         <NavLinks showReports={can(user.role, "viewReports")} />

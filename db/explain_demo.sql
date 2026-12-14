@@ -10,7 +10,7 @@ SELECT min(id) AS biz FROM businesses \gset
 
 BEGIN;
 
--- 500,000 temporary sales rows, dated 2024-2025 (the real data is Oct-Nov 2026)
+-- 500,000 temporary sales rows, dated 2024-2025 (the real data is Oct-Dec 2026)
 INSERT INTO sales (business_id, menu_item_id, upload_id, sold_on, quantity, unit_price)
 SELECT :biz,
        (SELECT min(id) FROM menu_items) + g % 11,
@@ -26,7 +26,7 @@ ANALYZE sales;
 \echo === WITH the index ===
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT sold_on, SUM(quantity) FROM sales
-WHERE business_id = :biz AND sold_on BETWEEN '2026-11-22' AND '2026-11-28'
+WHERE business_id = :biz AND sold_on BETWEEN '2026-12-06' AND '2026-12-12'
 GROUP BY sold_on;
 
 DROP INDEX idx_sales_business_sold_on;
@@ -35,7 +35,7 @@ DROP INDEX idx_sales_business_sold_on;
 \echo === WITHOUT the index ===
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT sold_on, SUM(quantity) FROM sales
-WHERE business_id = :biz AND sold_on BETWEEN '2026-11-22' AND '2026-11-28'
+WHERE business_id = :biz AND sold_on BETWEEN '2026-12-06' AND '2026-12-12'
 GROUP BY sold_on;
 
 ROLLBACK;

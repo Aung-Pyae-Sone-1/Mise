@@ -68,3 +68,19 @@ export function parseCsv(text: string): string[][] {
   if (field !== "" || row.length > 0 || quotedField) endRow();
   return rows;
 }
+
+// The other way round: one CSV line, for files the app writes (today's sample file).
+//  - a field with a comma, a quote or a line break goes in double quotes, every
+//    quote doubled:  House Red, glass  ->  "House Red, glass"
+//  - a field starting with = + - @ or a tab could run as a formula when the file
+//    is opened in Excel or Numbers ("CSV injection"); an apostrophe in front keeps
+//    it plain text. Dish names are typed by people, and on the public demo by anyone.
+export function toCsvLine(fields: (string | number)[]): string {
+  return fields
+    .map((value) => {
+      let s = String(value);
+      if (typeof value === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+    })
+    .join(",");
+}

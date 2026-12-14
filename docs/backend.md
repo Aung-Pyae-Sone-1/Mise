@@ -13,7 +13,7 @@ Built in Phase 3, extended in Phase 4 (two routes for the pages, two fixes), Pha
 | `lib/auth/` | Login check, wrong-password limit, permissions table, `requireUser()` |
 | `lib/validate.ts`, `lib/schemas.ts` | Request body size limits and Zod schemas |
 | `lib/csv.ts`, `lib/sales-csv.ts` | CSV parser and sales file checks |
-| `lib/ml.ts`, `lib/learning.ts` | ML service calls (recipe learning, forecast) and the noise cutoff |
+| `lib/ml.ts`, `lib/ml-auth.ts`, `lib/learning.ts` | ML service calls (recipe learning, forecast), the Google sign-in for those calls on Cloud Run, and the noise cutoff |
 | `lib/llm.ts`, `lib/sales-summary.ts`, `lib/summary-text.ts` | Phase 6: the Claude call, writing a summary, and its facts, template and number check |
 | `lib/forecast.ts` | Phase 6: days of stock left |
 | `auth.ts` | Auth.js setup |
@@ -86,6 +86,7 @@ The permissions table lives in one file, `lib/auth/permissions.ts`:
 | `/api/recipes/learn` | POST | editMenu |
 | `/api/uploads` | GET / POST | viewDashboard / uploadSales |
 | `/api/uploads/preview` | POST | uploadSales |
+| `/api/uploads/sample` | GET | uploadSales (today's sample sales file, a CSV download; Phase 7) |
 | `/api/uploads/[id]` | GET / PUT, DELETE | viewDashboard / deleteUpload |
 | `/api/settings/hours` | GET / PUT | viewDashboard / editSettings |
 | `/api/closing-status` | GET | viewDashboard |
@@ -132,6 +133,10 @@ Format: `date, item_name, quantity`, optional `price`, columns in any order. The
 - `sales.unit_price` is the CSV price, otherwise the menu price at import.
 - Replace (`PUT`, owner only) keeps the upload's id and swaps its sales. Delete removes the upload with its sales.
 
+**Today's sample file** (`GET /api/uploads/sample`, owner and staff; Phase 7). A visitor of the live demo has no sales file of their own, so the upload page links to one. `sampleSalesForDay()` in `lib/queries/uploads.ts` copies a real day of the business: the same weekday one week earlier (a normal day for this weekday), or, if that day had no sales, the newest earlier day that had. Only dishes on the menu, with their names exactly as on the menu, so the file passes the upload checks as it is (a test runs it through `prepareUpload()`). It is dated today's business day and sent as `text/csv` with `Content-Disposition: attachment` and `Cache-Control: no-store`. No earlier sales: 404.
+
+`toCsvLine()` in `lib/csv.ts` writes each line: a field with a comma, a quote or a line break goes in double quotes (quotes doubled), and a name starting with `=`, `+`, `-`, `@` or a tab gets an apostrophe in front, so a spreadsheet opening the file never runs it as a formula ("CSV injection"; dish names are typed by people, and on the public demo by anyone).
+
 ## Recipe learning
 
 `POST /api/recipes/learn` (owner only) sends the daily usage view and daily sales to the ML service, keeps learned values that pass the 5% noise cutoff, and saves them in one transaction. Details and results are in [ml.md](ml.md#used-by-the-web-app).
@@ -161,7 +166,7 @@ Added in Phase 5 for the money pages: cost and margin per dish, the waste report
 - Baht = quantity × the ingredient's current cost per unit. An ingredient without a cost is named, shown in quantities, and left out of the baht totals.
 - The totals come from window functions (`sum() OVER ()`) over the same rounded numbers the rows show, so the rows always add up to the total.
 
-On the committed demo data (all 55 usable days): waste ฿7,141.92 (minced beef ฿5,076.92, parmesan ฿1,190, mascarpone ฿875) and net over-use +฿32,539.33, mostly ribeye beef +6.9%, pancetta +20.2% and minced beef +14.5%. Every other ingredient is between −0.4% and +0.6%.
+On the committed demo data (all 55 usable days): waste ฿7,215.81 (minced beef ฿5,150.81, parmesan ฿1,190, mascarpone ฿875) and net over-use +฿32,780.99, mostly ribeye beef +6.8%, pancetta +20.1% and minced beef +14.4%. Every other ingredient is between −0.4% and +0.6%.
 
 **Sales** (`sales.ts`), all as sales revenue = quantity × the price on the day of the sale:
 
@@ -169,7 +174,7 @@ On the committed demo data (all 55 usable days): waste ฿7,141.92 (minced beef 
 |---|---|---|
 | `salesSummary()` | The last 7 days against the 7 days before, with the change in % | `generate_series` for the two periods, `lag()` to compare them |
 | `dailySales()` | Sales per day, 0 for days without sales | `generate_series` of days, `LEFT JOIN` |
-| `weeklyDishSales()` | Sales per dish per week, Monday to Sunday: this week (so far) and the 4 before, with a total per week | `date_trunc('week')`, `sum() OVER (PARTITION BY week)`, sorted by the latest week |
+| `weeklyDishSales()` | Sales per dish per week, Monday to Sunday: this week (so far) and the 4 before, with a total per week | `date_trunc('week')`, `sum() OVER (PARTITION BY week)`, sorted by the last full week (Phase 7) |
 
 Every dish on the menu is listed, even with no sales; a dish taken off the menu only if it sold in those weeks.
 
@@ -195,13 +200,13 @@ Added in Phase 6 (feature 9). Our SQL computes every number; Claude only writes 
 **Writing a summary** (`lib/sales-summary.ts`):
 
 1. Claude's summary of the period already exists: returned, no new call.
-2. The numbers become facts: text such as `"฿72,200"` and `"-20.3%"` (`summaryFacts()`).
+2. The numbers become facts: text such as `"฿72,200"` and `"-37.9%"` (`summaryFacts()`).
 3. Who writes: no key → template (`no_api_key`); 5 Claude calls today already → template (`daily_limit`); Claude fails → template (`api_error`); a number in Claude's text that is not in the facts → template (`number_check`). Otherwise Claude's text.
 4. Saved, unless the sales changed meanwhile.
 
 **The Claude call** (`lib/llm.ts`): `POST https://api.anthropic.com/v1/messages` with plain `fetch`, model `claude-haiku-5-5`, at most 400 output tokens, a 20-second timeout and no retries. The key is `ANTHROPIC_API_KEY` in `web/.env.local`, read on the server only and never logged (only the status code is). Anything other than a finished answer (`stop_reason` `end_turn`), such as an error status or a cut-off text, counts as a failure.
 
-**The number check** (`checkNumbers()`): every number in Claude's text must appear in the facts sent. `฿72,200.00` and `฿72,200` count as the same number. Small plain counts ("the top 3") are allowed, but never as money or a percentage, so "fell 20%" for a fact of 20.3% is refused.
+**The number check** (`checkNumbers()`): every number in Claude's text must appear in the facts sent. `฿72,200.00` and `฿72,200` count as the same number. Small plain counts ("the top 3") are allowed, but never as money or a percentage, so "fell 38%" for a fact of 37.9% is refused.
 
 **The daily limit** (`bookClaudeCall()`), one statement, so two requests at once can never both take the last call:
 
@@ -252,9 +257,21 @@ Added in Phase 6 (feature 12). Pages read it through `stockForecast()` in `lib/f
 
 Known limits: stock about to expire still counts as usable; no deliveries are assumed; before recipe learning has run, typed-in amounts are used; the forecast starts after the last uploaded sales day, while the stock is today's.
 
+## Calling the private ML service
+
+On Cloud Run the ML service is private: Google lets a call through only if it carries a Google ID token for the web app's own account (the `mise-web` service account, the only one allowed to call it). `mlAuthHeaders()` in `lib/ml-auth.ts` adds that token to both calls:
+
+1. Only on Cloud Run, which sets `K_SERVICE` in every service it runs. Locally and in Docker Compose nothing is added and the ML service is open.
+2. The token comes from Google's metadata server, which only code running inside Cloud Run can reach. No key file exists anywhere.
+3. The token names the service it is for (its "audience"): the ML service's address from `ML_SERVICE_URL`, without a path.
+4. A token lasts one hour. It is kept and reused until under 5 minutes are left, so a page does not wait for the metadata server on every forecast.
+5. No token (the metadata server fails) counts as "service not reachable": recipe learning answers 503, the forecast says "Forecast unavailable". The token is never written to the log.
+
+The Google side (the `mise-web` and `mise-ml` service accounts, the Cloud Run Invoker permission, the private service) is in [deployment.md](deployment.md#accounts-and-permissions).
+
 ## Tests
 
-From the project folder. `npm test` runs all 447 tests (backend and frontend together).
+From the project folder. `npm test` runs all 476 tests (backend and frontend together).
 
 ```
 cd web

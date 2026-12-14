@@ -1,0 +1,12 @@
+# Kept out of the image (and out of what Docker reads while building).
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+**/.ipynb_checkpoints
+*.ipynb
+tests
+.env
+.env.*
+Dockerfile
+.dockerignore

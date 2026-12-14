@@ -147,7 +147,17 @@ It writes three files:
 - `data/sample_sales.csv`: one day of sales to try the upload;
 - `data/answer_key.json`: the true recipes, used only to grade recipe learning.
 
-Loaded seed: 1 business, 2 users, 15 ingredients, 11 menu items, 28 recipe rows, 179 batches, 840 stock counts, 56 uploads, 612 sales.
+Loaded seed: 1 business, 2 users, 15 ingredients, 11 menu items, 28 recipe rows, 178 batches, 840 stock counts, 9 stock adjustments, 56 uploads, 612 sales. The committed seed covers 18 October to 12 December 2026.
+
+### Nightly reset of the live demo
+
+The live database is rebuilt every night, so its dates, expiry alerts and forecast stay current and visitors' changes are undone. `.github/workflows/reset-demo.yml` runs at 03:00 Bangkok (20:00 UTC; GitHub runs schedules in UTC, and only from `main`) and can also be started by hand from the Actions tab:
+
+1. `generate.py --end` yesterday in Bangkok (`TZ=Asia/Bangkok`, because the runner's clock is UTC). The new data is made before the database is touched.
+2. `node migrate.js`, in case a new migration came with the code.
+3. `db/reset_demo.sql`, in **one transaction**: `TRUNCATE businesses, login_failures RESTART IDENTITY CASCADE` (every business table goes with `businesses`; `schema_migrations` stays), then the new seed. If anything fails, nothing changes and the old demo data stays. The seed's own `BEGIN` prints one harmless warning, "there is already a transaction in progress", and its `COMMIT` commits everything together.
+
+The database address is the repository secret `DEMO_DATABASE_URL_DIRECT`: Neon's direct connection, because the migration runner holds a session lock. The first load on Neon was done by hand with the same script (14 Dec 2026), because scheduled jobs only run from `main`; see [deployment.md](deployment.md#first-data-load). The reset also clears the Claude limit and any blocked login, and gives the live site numbers that differ a little from this file (holidays fall on other days of the window).
 
 ## Index check
 
@@ -156,7 +166,7 @@ Loaded seed: 1 business, 2 users, 15 ingredients, 11 menu items, 28 recipe rows,
 | | With index | Without index |
 |---|---|---|
 | Plan | Index Scan | Parallel Seq Scan |
-| Execution time | 0.06 ms | 12.6 ms |
-| Pages read | 41 | 4,246 |
+| Execution time | 0.085 ms | 20.2 ms |
+| Pages read | 7 | 5,139 |
 
-That is about 220 times faster. Reproduce it with `psql "$DATABASE_URL" -f explain_demo.sql` from `db/`.
+That is about 240 times faster. Pages read are the `Buffers` at the top of each plan (planning not counted); all of them were already in memory (`shared hit`), so these are warm timings on a laptop. Reproduce it with `psql "$DATABASE_URL" -f explain_demo.sql` from `db/`.

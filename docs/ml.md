@@ -22,21 +22,21 @@ Known limits: dishes that always sell together cannot be told apart, and too few
 
 ## Results on the demo data
 
-The demo data has known true recipes (`data/answer_key.json`), so the result can be graded.
+The demo data has known true recipes (`data/answer_key.json`), so the result can be graded. Measured on the committed demo data (18 October to 12 December 2026).
 
 | Check | Result |
 |---|---|
-| Real use ÷ recipe use before learning (ribeye beef, minced beef, pancetta) | 1.07 / 1.15 / 1.20; every other ingredient within 0.5% of 1.00 |
-| Hidden over-portions found (true → learned) | Ribeye 300 g beef +12% → +13.2%; Bolognese minced beef +15% → +11.9%; Carbonara pancetta +20% → +19.7% |
-| Error over the 28 real recipe rows | Mean 3.3%, worst 9.4% |
+| Real use ÷ recipe use before learning (ribeye beef, minced beef, pancetta) | 1.07 / 1.14 / 1.20; every other ingredient within 0.6% of 1.00 |
+| Hidden over-portions found (true → learned) | Ribeye 300 g beef +12% → +13.2%; Bolognese minced beef +15% → +11.1%; Carbonara pancetta +20% → +19.6% |
+| Error over the 28 real recipe rows | Mean 3.0%, worst 9.7% |
 | False rows (true quantity is 0, learned above 0.5) | 13 |
-| Forecast error per item per day, last 14 days | 20.7%, against 29.5% for a plain average; the best possible with this noise is about 19.9% |
+| Forecast error per item per day, last 14 days | 20.6%, against 30.1% for a plain average; the best possible with this noise is about 19.2%. These 14 days hold 3 public holidays |
 
 The 200 g ribeye is learned about 4% too low, because its sales rise and fall with the 300 g steak, which makes the two hard to separate.
 
 ## Noise cutoff
 
-The service returns every non-zero value: 66 rows for 28 real recipe lines. The rest is small noise.
+The service returns every non-zero value: 62 rows for 28 real recipe lines. The rest is small noise.
 
 Decided in Phase 3: the web app keeps a learned value only if the dish explains at least 5% of the ingredient's use:
 
@@ -44,7 +44,7 @@ Decided in Phase 3: the web app keeps a learned value only if the dish explains 
 share = (quantity per serving × servings sold) ÷ ingredient used
 ```
 
-On the demo data real lines explain 8.6% or more and noise 1.7% or less, so the cutoff keeps all 28 real values and none of the 38 noise values. If a recipe changes, the owner updates it by hand.
+On the demo data real lines explain 9.0% or more and noise 1.6% or less, so the cutoff keeps all 28 real values and none of the 34 noise values. If a recipe changes, the owner updates it by hand.
 
 ## Forecast
 
@@ -52,7 +52,7 @@ On the demo data real lines explain 8.6% or more and noise 1.7% or less, so the 
 forecast sales of an item = average of the same weekday (holidays left out) × holiday factor
 ```
 
-The holiday factor is estimated from the history (1.32 on the demo data; the generator used 1.30), or 1.0 if the history has no holiday. Thai public holidays come from the `holidays` package. Ingredient needs are the item forecast × the recipes.
+The holiday factor is estimated from the history (1.31 on the demo data; the generator used 1.30), or 1.0 if the history has no holiday. Thai public holidays come from the `holidays` package. Ingredient needs are the item forecast × the recipes.
 
 ## Endpoints
 
@@ -63,6 +63,8 @@ The holiday factor is estimated from the history (1.32 on the demo data; the gen
 | `POST /forecast` | Sales history, recipes, `horizon_days` (1 to 60, default 7) | The `holiday_factor` used, and for each future day: whether it is a holiday, forecast sales per item, forecast need per ingredient |
 
 The service refuses bad data with a 422 and a plain message.
+
+The interactive pages (`/docs`, `/redoc`, `/openapi.json`) are on by default and off when `MISE_ENV=production`, which the Docker image sets: the live service shows no list of its endpoints.
 - `/learn-recipes`: under 28 days of usage, duplicate usage rows, usage days without sales, negative or non-numeric values. It does not check for missing days.
 - `/forecast`: under 14 days of sales, missing days, duplicate recipe rows, negative or non-numeric values.
 
@@ -74,11 +76,11 @@ The notebook's data posted to the running API gives the same answers as the note
 
 1. Reads `v_daily_usage` and daily sales for the business.
 2. Leaves out, and reports, days with negative usage, days without sales, and ingredients with fewer than 28 good days.
-3. Calls `/learn-recipes` (address in `ML_SERVICE_URL`, 60-second timeout).
+3. Calls `/learn-recipes` (address in `ML_SERVICE_URL`, 60-second timeout). On Cloud Run the call carries a Google ID token, because the service is private there ([backend.md](backend.md#calling-the-private-ml-service)).
 4. Applies the 5% noise cutoff.
 5. Saves `learned_qty`, replacing the previous run completely, in one transaction.
 
-If the service is down the route answers 503; if it refuses the data, 422. Either way nothing changes. Through the app the demo data gives 28 saved values with the same drift as the notebook: +13.2% / +11.9% / +19.7%.
+If the service is down the route answers 503; if it refuses the data, 422. Either way nothing changes. Through the app the demo data gives 28 saved values with the same drift as the notebook: +13.2% / +11.1% / +19.6%.
 
 **The forecast** (Phase 6) is read by the Inventory, ingredient and home pages ([backend.md](backend.md#forecast)):
 
@@ -91,7 +93,7 @@ If the service is off or refuses the data, the pages say "Forecast unavailable" 
 
 ## Tests
 
-From the project folder. `pytest` runs 22 tests.
+From the project folder. `pytest` runs 24 tests (needs `requirements-dev.txt`).
 
 ```
 cd ml

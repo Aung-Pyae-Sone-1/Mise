@@ -26,7 +26,7 @@ Desktop first. Layouts use flex, grid and percentages with no fixed page widths,
 | Dish | `/menu/[id]` | Both (edit: owner) | Recipe table (recipe, learned, difference), banner for lines more than 10% over the recipe, edit/add/remove lines, dish details, "Run recipe learning". Owner only: the cost and margin card |
 | Inventory | `/inventory` | Both | 7-day expiry list, search, "low stock" and "expiring soon" filters, the ingredient table with how long each stock lasts, add an ingredient |
 | Ingredient | `/inventory/[id]` | Both | How long the stock lasts and the forecast use for 7 days, batches, add a delivery, record a discard or loss, edit details, history of counts and adjustments |
-| Daily closing | `/closing` | Both | Tab 1: upload sales (preview, problems, name matching, overlap warning, import) |
+| Daily closing | `/closing` | Both | Tab 1: upload sales (preview, problems, name matching, overlap warning, import), and a sample file for today |
 | Count stock | `/closing/count` | Both | Tab 2: every ingredient with an input; corrections or a refusal shown per row |
 | Past uploads | `/closing/uploads` | Both (replace and delete: owner) | Earlier uploads; sales in baht for the owner only |
 | Settings | `/settings` | Both (hours: owner) | Opening hours first, then Appearance: light or dark, 4 colour themes, text size and font |
@@ -36,7 +36,7 @@ Desktop first. Layouts use flex, grid and percentages with no fixed page widths,
 The three closing pages share one header: the business day, the closing window, a two-job checklist (the same as the home card) and the tabs.
 
 On every logged-in page:
-- **Top bar:** Mise (home), Menu, Inventory, Closing, Reports (owner only), Settings, About; the g/kg switch; the user's name, role and Log out.
+- **Top bar:** the Mise logo and name (home), Menu, Inventory, Closing, Reports (owner only), Settings, About; the g/kg switch; the user's name, role and Log out.
 - **Closing reminder:** see below.
 
 ## How a page works
@@ -56,6 +56,7 @@ On every logged-in page:
 - The `(app)` layout and each page both call it. React's `cache()` makes it ask the database once per page load.
 - `await connection()` tells Next.js to run it only for a real request, never while building pages ahead of time.
 - Pages under `(app)` set `export const instant = false`: they are made fresh for every request.
+- **`proxy.ts` comes first** (Phase 7). It runs before any page is made: a request for an app page with no Auth.js login cookie at all gets a real `307` to `/login`. Without it, the page would stream its static part first and could only send the browser an empty page that then redirects itself. It only checks that a login cookie is *there* (no database, no decrypting); `requirePageUser()` above stays the real check. The proxy leaves `/api/...` (routes answer 401 as JSON), `/_next/...`, `/login`, `/logged-out`, `/about` and files alone. A login cookie that is there but no longer works still reaches the page, which sends the visitor to `/logged-out`.
 - **Hiding a button is never the security.** Staff don't see owner buttons, but the API refuses them anyway (403), and the tests check that.
 
 **Static pages.** About, Login and Logged out do not depend on the visitor, so Next.js builds them once (`○` in the build output).
@@ -76,6 +77,8 @@ On every logged-in page:
 1. **Preview:** the server checks every row and saves nothing. The page shows rows and days, problems with row numbers, names the menu doesn't know (each with a list of dishes, suggestions first), and a warning when those days were already uploaded.
 2. **Import:** enabled only when there are no problems and every name has a dish. The server checks everything again and saves all rows or none.
 
+Under the drop area: "No file at hand? **Download a sample file for today**, made from the sales of the same weekday last week" (Phase 7). A plain link to `GET /api/uploads/sample` ([backend.md](backend.md#sales-csv-upload)); the browser sends the login cookie and saves the file. It sits outside the drop area's `<label>`, so clicking it never opens the file chooser, and it is not shown when the owner replaces an old upload.
+
 **Stock count.**
 - The recorded stock is **not** shown before counting, because a count that starts from the expected number tends to copy it.
 - Each filled box is saved with its own request, so one refused count never undoes the others.
@@ -89,9 +92,9 @@ Added in Phase 5. All of it is **owner only**: each page or part checks `can(rol
 
 **Periods.** A "Last 7 days / Last 28 days" switch (`components/period-switch.tsx`) made of plain links (`?days=28`), so the server builds the page and no JavaScript is needed. Every period ends on the last day with uploaded sales, and the page says which day.
 
-**Dish page: Cost and margin.** One serving: price, recipe cost, real cost, margin. The chosen period: servings sold, sales, over-use in words ("฿623.28 more than the recipe"), and the ingredients used (estimated). If an ingredient has no cost per unit, the card names it instead of showing a cost that is too low.
+**Dish page: Cost and margin.** One serving: price, recipe cost, real cost, margin. The chosen period: servings sold, sales, over-use in words ("฿680.63 more than the recipe"), and the ingredients used (estimated). If an ingredient has no cost per unit, the card names it instead of showing a cost that is too low.
 
-**Menu list.** A margin column, for example "฿345.45 (82.3%)", or "No recipe" or "Cost unknown".
+**Menu list.** A margin column, for example "฿345.27 (82.2%)", or "No recipe" or "Cost unknown".
 
 **Waste report (`/reports`).** Two sections with their own totals, never added together:
 - **Waste**: a chart and a table per ingredient (thrown away, lost, baht), biggest first.
@@ -100,7 +103,7 @@ Added in Phase 5. All of it is **owner only**: each page or part checks `can(rol
 **Home: the owner's dashboard.** Under the existing home content:
 - tiles for sales of the last 7 days (with the change against the 7 days before), waste and net over-use; the last two open the waste report;
 - a chart of sales per day for the last 28 days;
-- sales per dish per week: Monday to Sunday, this week marked "so far, N days", the 4 weeks before it, a total row (in the table footer, tinted with the theme colour so it stands out), sorted by the latest week. Dishes taken off the menu are marked.
+- sales per dish per week: Monday to Sunday, this week marked "so far, N days", the 4 weeks before it, a total row (in the table footer, tinted with the theme colour so it stands out), sorted by the last full week (Phase 7): the newest week while it is complete, otherwise the week before, because on a Monday the newest week holds only one day. Dishes taken off the menu are marked.
 
 **Charts.** Two Recharts charts, the only parts of these pages that run in the browser (for the hover details):
 
@@ -117,7 +120,7 @@ Added in Phase 5. All of it is **owner only**: each page or part checks `can(rol
 
 Added in Phase 6, at the top of the owner's dashboard (`_components/summary-card.tsx`). The rules behind it are in [backend.md](backend.md#sales-summaries).
 
-- **Day / Week / Month** tabs, and for weeks and months the finished periods as pills ("16 Nov to 22 Nov", "November 2026"). All are plain links (`/?summary=week&start=2026-11-16`) with `scroll={false}`, so the page does not jump. `pickSummary()` in `lib/summary-choice.ts` only ever picks a period the server offers; anything else in the address falls back to the newest.
+- **Day / Week / Month** tabs, and for weeks and months the finished periods as pills ("30 Nov to 6 Dec", "November 2026"). All are plain links (`/?summary=week&start=2026-11-30`) with `scroll={false}`, so the page does not jump. `pickSummary()` in `lib/summary-choice.ts` only ever picks a period the server offers; anything else in the address falls back to the newest.
 - The summary is shown as plain text (React escapes it), with who wrote it: "Written by Claude from the sales numbers…" or "Written from a template… because Claude could not be reached".
 - **Generate summary** (no summary yet) and **Try Claude again** (a template) are the only parts that run in the browser (`generate-summary.tsx`). They send `{ kind, start }` and refresh the page. Without a key, the card says to add `ANTHROPIC_API_KEY` and restart instead of offering a button that cannot work. Whether a key is set is checked **now**, so a summary written before the key was added can still be retried.
 - Staff never get the card: it is part of the owner's dashboard, and the API answers them 403.
@@ -135,7 +138,7 @@ Phase 6 (feature 12). The pages call `stockForecast()` on the server ([backend.m
 
 | Page | Shows |
 |---|---|
-| Inventory | A **Lasts** column ("about 4 days", "under 1 day", "out of stock", "14+ days", "no forecast"). Under 3 days the Status badge is red **Will run out**, which wins over orange "Low". Under the title: "Forecast from sales up to 28 Nov, with the stock on record now." |
+| Inventory | A **Lasts** column ("about 4 days", "under 1 day", "out of stock", "14+ days", "no forecast"). Under 3 days the Status badge is red **Will run out**, which wins over orange "Low". Under the title: "Forecast from sales up to 12 Dec, with the stock on record now." |
 | Ingredient | A **Lasts** figure (red, with "Will run out" written out) and "Forecast use in the next 7 days" |
 | Home | A red alert for everyone: "out of stock or running out", each ingredient with how long it lasts. An ingredient listed there is not repeated under "Below minimum" |
 
@@ -178,9 +181,24 @@ Without the ML service, every page still loads and says "Forecast unavailable"; 
   - no theme redefines a colour with a meaning;
   - every text colour reaches 4.5:1 against its background, in every theme and mode (the lowest is about 5.5:1).
 
+## Logo
+
+Four tiles in a neat grid, one of them a basil leaf: "everything in its place", the meaning of *mise en place*. Chosen from five options on 13 Dec 2026.
+
+| Where | File | Colours |
+|---|---|---|
+| Top bar, login and About pages | `components/logo.tsx` (inline SVG) | From the page: the tiles take the text colour, the leaf a mix of that and the theme colour, so the logo follows every colour theme in light and dark (`.logo-on-bar`, `.logo-on-page` in `globals.css`) |
+| Browser tab | `app/icon.svg` | Fixed: white tiles and a light green leaf on a Basil green square |
+| Phone home screen | `app/apple-icon.png` (180 × 180) | The same, full square (the phone rounds the corners) |
+| Link preview | `app/opengraph-image.png` (1200 × 630) and `opengraph-image.alt.txt` | The icon, the name and one line about the app, on the dark top-bar colour |
+
+- Next.js finds these files by name and adds the right `<link>` and `<meta>` tags itself.
+- The link preview needs the site's full address: set `SITE_URL` when deploying (`metadataBase` in `app/layout.tsx`). Without it, the address falls back to `http://localhost:3000`.
+- `proxy.ts` lets every path with a dot through, so these files load for logged-out visitors and link-preview robots too.
+
 ## Tests
 
-From the project folder. `npm test` runs all 447 tests (backend and frontend together).
+From the project folder. `npm test` runs all 476 tests (backend and frontend together).
 
 ```
 cd web
@@ -197,6 +215,7 @@ Phase 4 added tests for the logic behind the pages:
 | `format.test.ts` | Dates, Bangkok times, "expires in" wording, baht |
 | `levels.test.ts` | Expiry colours and "below minimum" |
 | `page-guard.test.ts` | Who goes to `/login`, `/logged-out` or `/` |
+| `proxy.test.ts` (Phase 7) | Where the proxy runs (every app page, not the public pages, the API or files) and what it does (no login cookie: a 307 to `/login`; a login cookie: through to the page) |
 | `expiring-route.test.ts`, `recipe-drift-route.test.ts` | The two Phase 4 routes |
 | `recipe-page.test.ts` | Recipe difference and the 10% mark, recipe line counts |
 | `closing-page.test.ts` | Today's counts: newest per ingredient, only today, only this business |
@@ -210,7 +229,8 @@ Phase 5 added:
 |---|---|
 | `menu-cost.test.ts` | The cost view (recipe and real cost, missing costs, no recipe, price 0), the report period, one dish in a period |
 | `waste-report.test.ts` | Waste and over-use on a hand-made history: only counted days, no corrections, no cost, totals, other businesses |
-| `sales-dashboard.test.ts` | Last 7 days vs the 7 before, sales per day with 0 days, Monday weeks, which dishes are listed and their order |
+| `sales-dashboard.test.ts` | Last 7 days vs the 7 before, sales per day with 0 days, Monday weeks, which dishes are listed and their order (by the last full week from Phase 7) |
+| `upload-sample.test.ts` (Phase 7) | Today's sample file: copied from the same weekday a week earlier (or the newest earlier day), dishes on the menu only, quoted names, passes the upload checks, staff allowed, 404 without sales; CSV writing and formula protection |
 | `format.test.ts`, `page-guard.test.ts` | Plus signs on differences; staff kept out of `viewReports` pages |
 
 Phase 6 added:
@@ -230,12 +250,11 @@ Pages themselves are checked by hand, in a browser, as owner and as staff, in li
 ## Known limits
 
 - **Desktop first.** Phone layouts come later, starting with the count screen.
-- **Logged-out visitors in production.** A logged-out visitor to an app page first gets an empty page shell, which then sends them to the login page. A `proxy.ts` (formerly middleware) could answer with a real redirect; it is left for the deployment phase.
+- **A login cookie that no longer works.** `proxy.ts` gives a visitor with no login cookie a real redirect. A visitor whose cookie is there but no longer works (account switched off, cookie expired) still gets the page's own redirect to `/logged-out`, which in production arrives as an empty page that sends itself on.
 - **Production login setting.** `next start` needs `AUTH_TRUST_HOST=true`, otherwise Auth.js refuses every login.
 - **Reminder needs an open app.** The reminder only works while the app is open in a browser; there are no push notifications.
 - **Per-browser settings.** The g/kg and light/dark choices are per browser, not per account.
 - **Time boxes.** The Settings time boxes show 12- or 24-hour time depending on the browser; the saved value is always 24-hour.
-- **A short newest week.** The weekly sales table is sorted by the newest week, which can be very short: on a Monday it holds one day of sales.
 - **Today's costs for past waste.** Waste and over-use are valued at the ingredient's current cost per unit, not the price paid for that delivery.
 - **Forecast and expiry.** Stock about to expire still counts as usable, so an ingredient can show "14+ days" and "expires tomorrow" in the same row; the expiry badge says so.
 - **A key needs a restart.** The app reads `ANTHROPIC_API_KEY` when it starts.

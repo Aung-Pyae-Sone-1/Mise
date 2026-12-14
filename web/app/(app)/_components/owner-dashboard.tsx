@@ -104,7 +104,7 @@ export async function OwnerDashboard({ businessId, summary: summaryParams }: { b
           </table>
         </div>
         <p className="border-t px-5 py-3 text-sm text-muted-foreground">
-          Weeks run Monday to Sunday. Sales = servings × the price on the day they were sold. Sorted by the latest week.
+          Weeks run Monday to Sunday. Sales = servings × the price on the day they were sold. Sorted by the last full week.
         </p>
       </Card>
     </Section>

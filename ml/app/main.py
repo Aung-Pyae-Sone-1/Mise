@@ -1,3 +1,5 @@
+import os
+
 import pandas as pd
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -7,7 +9,17 @@ from .forecast import forecast
 from .learning import learn_recipes
 from .schemas import ForecastRequest, ForecastResponse, LearnRequest, LearnResponse
 
-app = FastAPI(title="Mise ML service")
+# /docs, /redoc and /openapi.json describe every endpoint: handy locally. In the
+# Docker image (MISE_ENV=production) they are switched off, so the live service
+# does not hand out a map of itself.
+DOCS = os.environ.get("MISE_ENV") != "production"
+
+app = FastAPI(
+    title="Mise ML service",
+    docs_url="/docs" if DOCS else None,
+    redoc_url="/redoc" if DOCS else None,
+    openapi_url="/openapi.json" if DOCS else None,
+)
 
 
 @app.exception_handler(DataError)
