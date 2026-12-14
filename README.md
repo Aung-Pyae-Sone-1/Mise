@@ -2,6 +2,8 @@
 
 # Mise
 
+[![CI/CD](https://github.com/Aung-Pyae-Sone-1/Mise/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Aung-Pyae-Sone-1/Mise/actions/workflows/ci.yml)
+
 Restaurant inventory web app with a machine-learning service that learns how much of each ingredient every dish really uses, from the restaurant's own stock and sales history. It shows cost, waste and expiry alerts, forecasts when stock will run out, and uses Claude to write plain-language sales summaries (our SQL computes every number; Claude only writes the words).
 
 The name comes from *mise en place*, the chef's term for "everything in its place".
@@ -52,7 +54,7 @@ Live, both run as Docker images on Google Cloud Run in Singapore, the database i
 | `ml/` | Recipe learning notebook and the FastAPI service |
 | `data/` | Synthetic data generator, sample sales CSV, answer key |
 | `docs/` | Details for each part: [database](docs/db.md), [ML service](docs/ml.md), [backend](docs/backend.md), [frontend](docs/frontend.md), [deployment](docs/deployment.md) |
-| `.github/workflows/` | The nightly reset of the live demo data |
+| `.github/workflows/` | CI/CD (`ci.yml`: the tests on every push and pull request, then automatic deploys from `main`) and the nightly reset of the live demo data |
 
 ## Set up locally
 
@@ -142,7 +144,7 @@ Stop it with Ctrl+C, then `docker compose --profile app down` (the data stays in
 
 ## Deployment
 
-The live demo runs as two Docker images on Google Cloud Run in Singapore: the web app is public, and the ML service is private (only the web app can call it, with a Google sign-in token). The database is Neon Postgres, secrets are kept in Google Secret Manager, and a nightly GitHub Actions job rebuilds the demo data. How it's built and deployed, the permissions, the cost guards and the live checks are in [docs/deployment.md](docs/deployment.md).
+The live demo runs as two Docker images on Google Cloud Run in Singapore: the web app is public, and the ML service is private (only the web app can call it, with a Google sign-in token). The database is Neon Postgres, secrets are kept in Google Secret Manager, and a nightly GitHub Actions job rebuilds the demo data. Every push to `main` that passes the tests is deployed by GitHub Actions without any stored Google key: each new version is checked on its own address before it gets visitors. How it's built and deployed, the permissions, the cost guards and the live checks are in [docs/deployment.md](docs/deployment.md).
 
 ## Tests
 
@@ -150,9 +152,10 @@ The live demo runs as two Docker images on Google Cloud Run in Singapore: the we
 |---|---|---|
 | Database | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql` (from `db/`) | 72 constraint tests, rolled back at the end |
 | ML service | `pytest` (from `ml/`) | 24 tests |
-| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 476 tests |
+| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 481 tests |
+| Web app against the real ML service | `npx vitest run tests/ml-contract.test.ts` (from `web/`, with the ML service running and `ML_CONTRACT_URL` set to its address) | 4 contract tests |
 
-The web tests use the database in `web/.env.local`. They need the migrations and the demo seed, create their own small test businesses and remove them afterwards. They never call the ML service or the Claude API (both are replaced by stand-ins).
+The web tests use the database in `web/.env.local`. They need the migrations and the demo seed, create their own small test businesses and remove them afterwards. They never call the ML service or the Claude API (both are replaced by stand-ins); the contract tests are the exception, and they only run when `ML_CONTRACT_URL` is set. GitHub Actions runs every suite on each push and pull request ([docs/deployment.md](docs/deployment.md#automatic-deploys-cicd)).
 
 ## More detail
 

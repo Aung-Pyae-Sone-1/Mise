@@ -22,9 +22,12 @@ jobs:
   reset:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # The database secret lives in the GitHub environment "production", which
+    # only main may use (the same secret as the deploy job in ci.yml).
+    environment: production
     env:
       # Neon's DIRECT connection (not the pooled one): the migration runner holds a
-      # session lock. Stored as a repository secret; GitHub hides it in the logs.
+      # session lock. Stored as a secret of the production environment; GitHub hides it in the logs.
       DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL_DIRECT }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
