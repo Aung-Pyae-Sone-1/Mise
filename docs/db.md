@@ -157,7 +157,7 @@ The live database is rebuilt every night, so its dates, expiry alerts and foreca
 2. `node migrate.js`, in case a new migration came with the code.
 3. `db/reset_demo.sql`, in **one transaction**: `TRUNCATE businesses, login_failures RESTART IDENTITY CASCADE` (every business table goes with `businesses`; `schema_migrations` stays), then the new seed. If anything fails, nothing changes and the old demo data stays. The seed's own `BEGIN` prints one harmless warning, "there is already a transaction in progress", and its `COMMIT` commits everything together.
 
-The database address is the repository secret `DEMO_DATABASE_URL_DIRECT`: Neon's direct connection, because the migration runner holds a session lock. The reset also clears the Claude limit and any blocked login, and gives the live site numbers that differ a little from this file (holidays fall on other days of the window).
+The database address is the repository secret `DEMO_DATABASE_URL_DIRECT`: Neon's direct connection, because the migration runner holds a session lock. The first load on Neon was done by hand with the same script (14 Dec 2026), because scheduled jobs only run from `main`; see [deployment.md](deployment.md#first-data-load). The reset also clears the Claude limit and any blocked login, and gives the live site numbers that differ a little from this file (holidays fall on other days of the window).
 
 ## Index check
 

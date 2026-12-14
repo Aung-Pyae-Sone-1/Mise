@@ -267,6 +267,8 @@ On Cloud Run the ML service is private: Google lets a call through only if it ca
 4. A token lasts one hour. It is kept and reused until under 5 minutes are left, so a page does not wait for the metadata server on every forecast.
 5. No token (the metadata server fails) counts as "service not reachable": recipe learning answers 503, the forecast says "Forecast unavailable". The token is never written to the log.
 
+The Google side (the `mise-web` and `mise-ml` service accounts, the Cloud Run Invoker permission, the private service) is in [deployment.md](deployment.md#accounts-and-permissions).
+
 ## Tests
 
 From the project folder. `npm test` runs all 476 tests (backend and frontend together).
