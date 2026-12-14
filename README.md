@@ -4,13 +4,18 @@
 
 [![CI/CD](https://github.com/Aung-Pyae-Sone-1/Mise/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Aung-Pyae-Sone-1/Mise/actions/workflows/ci.yml)
 
-Restaurant inventory web app with a machine-learning service that learns how much of each ingredient every dish really uses, from the restaurant's own stock and sales history. It shows cost, waste and expiry alerts, forecasts when stock will run out, and uses Claude to write plain-language sales summaries (our SQL computes every number; Claude only writes the words).
-
 The name comes from *mise en place*, the chef's term for "everything in its place".
 
-The web app and the ML service each run in their own Docker image on Google Cloud Run. A GitHub Actions CI/CD workflow tests every change, then builds the images, updates the database and puts each new version live only after it passes its checks.
+- **What it is:** an inventory web app for restaurants that tracks ingredients with their expiry dates, imports the day's sales and learns what every dish really uses.
+- **Machine learning:** a service learns how much of each ingredient every dish really uses, from the restaurant's own stock counts and sales.
+- **What it shows:** cost, waste and expiry alerts, and a forecast of when stock will run out.
+- **AI summaries:** Claude writes plain-language sales summaries; our SQL computes every number, Claude only writes the words.
+- **Deployment:** the web app and the ML service each run in their own Docker image on Google Cloud Run.
+- **CI/CD:** GitHub Actions tests every change, then builds the images, updates the database and puts each new version live only after it passes its checks.
 
-**Live demo: https://mise-web-435588767686.asia-southeast1.run.app** (log in as `demo_owner` / `owner123` or `demo_staff` / `staff123`; the synthetic data is rebuilt every night).
+**Live demo:** https://mise-web-435588767686.asia-southeast1.run.app (log in as `demo_owner` / `owner123` or `demo_staff` / `staff123`; synthetic data, rebuilt every night)
+
+[What it does](#what-it-does) · [Screenshots](#screenshots) · [Stack](#stack) · [Set up locally](#set-up-locally) · [Tests](#tests) · [Limitations](#limitations) · [Docs](#more-detail)
 
 ## What it does
 
@@ -25,6 +30,38 @@ The web app and the ML service each run in their own Docker image on Google Clou
 - Web pages for all of it: home with alerts and the owner's dashboard, menu and recipes, inventory, daily closing, reports, settings with 4 colour themes (light and dark), text sizes and fonts, and a public About page.
 
 All demo data is **synthetic**: an Italian bistro in Bangkok made by `data/generate.py`.
+
+## Screenshots
+
+### Owner's dashboard
+
+A sales summary written by Claude from numbers computed in SQL, and the week's sales, waste and over-use.
+
+![The owner's dashboard: a sales summary written by Claude from numbers computed in SQL, and the week's sales, waste and over-use](docs/images/dashboard.png)
+
+---
+
+### Learned recipe vs the typed-in one
+
+Recipe learning found that Spaghetti Carbonara uses about 19% more pancetta than its recipe.
+
+![Spaghetti Carbonara uses 18.8% more pancetta than its recipe](docs/images/dish.png)
+
+---
+
+### Waste report
+
+Stock thrown away or lost, and actual use against the recipes, in grams and baht.
+
+![Waste report: stock thrown away or lost, and over-use against the recipes](docs/images/waste-report.png)
+
+---
+
+### Sales upload
+
+Every row of the day's CSV is checked and previewed before anything is saved.
+
+![Sales CSV preview: every row checked before anything is saved](docs/images/upload-preview.png)
 
 ## Stack
 
