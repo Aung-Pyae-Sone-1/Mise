@@ -4,13 +4,18 @@
 
 [![CI/CD](https://github.com/Aung-Pyae-Sone-1/Mise/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Aung-Pyae-Sone-1/Mise/actions/workflows/ci.yml)
 
-Restaurant inventory web app with a machine-learning service that learns how much of each ingredient every dish really uses, from the restaurant's own stock and sales history. It shows cost, waste and expiry alerts, forecasts when stock will run out, and uses Claude to write plain-language sales summaries (our SQL computes every number; Claude only writes the words).
-
 The name comes from *mise en place*, the chef's term for "everything in its place".
 
-The web app and the ML service each run in their own Docker image on Google Cloud Run. A GitHub Actions CI/CD workflow tests every change, then builds the images, updates the database and puts each new version live only after it passes its checks.
+- **What it is:** an inventory web app for restaurants that tracks ingredients with their expiry dates, imports the day's sales and learns what every dish really uses.
+- **Machine learning:** a service learns how much of each ingredient every dish really uses, from the restaurant's own stock counts and sales.
+- **What it shows:** cost, waste and expiry alerts, and a forecast of when stock will run out.
+- **AI summaries:** Claude writes plain-language sales summaries; our SQL computes every number, Claude only writes the words.
+- **Deployment:** the web app and the ML service each run in their own Docker image on Google Cloud Run.
+- **CI/CD:** GitHub Actions tests every change, then builds the images, updates the database and puts each new version live only after it passes its checks.
 
-**Live demo: https://mise-web-435588767686.asia-southeast1.run.app** (log in as `demo_owner` / `owner123` or `demo_staff` / `staff123`; the synthetic data is rebuilt every night).
+**Live demo:** https://mise-web-435588767686.asia-southeast1.run.app (log in as `demo_owner` / `owner123` or `demo_staff` / `staff123`; synthetic data, rebuilt every night)
+
+[What it does](#what-it-does) · [Screenshots](#screenshots) · [Stack](#stack) · [Set up locally](#set-up-locally) · [Tests](#tests) · [Limitations](#limitations) · [Docs](#more-detail)
 
 ## What it does
 
@@ -25,6 +30,38 @@ The web app and the ML service each run in their own Docker image on Google Clou
 - Web pages for all of it: home with alerts and the owner's dashboard, menu and recipes, inventory, daily closing, reports, settings with 4 colour themes (light and dark), text sizes and fonts, and a public About page.
 
 All demo data is **synthetic**: an Italian bistro in Bangkok made by `data/generate.py`.
+
+## Screenshots
+
+### Owner's dashboard
+
+A sales summary written by Claude from numbers computed in SQL, and the week's sales, waste and over-use.
+
+![The owner's dashboard: a sales summary written by Claude from numbers computed in SQL, and the week's sales, waste and over-use](docs/images/dashboard.png)
+
+---
+
+### Learned recipe vs the typed-in one
+
+Recipe learning found that Spaghetti Carbonara uses about 19% more pancetta than its recipe.
+
+![Spaghetti Carbonara uses 18.8% more pancetta than its recipe](docs/images/dish.png)
+
+---
+
+### Waste report
+
+Stock thrown away or lost, and actual use against the recipes, in grams and baht.
+
+![Waste report: stock thrown away or lost, and over-use against the recipes](docs/images/waste-report.png)
+
+---
+
+### Sales upload
+
+Every row of the day's CSV is checked and previewed before anything is saved.
+
+![Sales CSV preview: every row checked before anything is saved](docs/images/upload-preview.png)
 
 ## Stack
 
@@ -55,7 +92,7 @@ Live, both run as Docker images on Google Cloud Run in Singapore, the database i
 | `db/` | Migrations, migration runner, constraint tests, demo seed |
 | `ml/` | Recipe learning notebook and the FastAPI service |
 | `data/` | Synthetic data generator, sample sales CSV, answer key |
-| `docs/` | Details for each part: [database](docs/db.md), [ML service](docs/ml.md), [backend](docs/backend.md), [frontend](docs/frontend.md), [deployment](docs/deployment.md), [retrying and testing again](docs/retry_test_again.md) |
+| `docs/` | Details for each part: [database](docs/db.md), [ML service](docs/ml.md), [backend](docs/backend.md), [frontend](docs/frontend.md), [deployment](docs/deployment.md), [operations](docs/operations.md) |
 | `.github/workflows/` | CI/CD (`ci.yml`: the tests on every push and pull request, then automatic deploys from `main`) and the nightly reset of the live demo data |
 
 ## Set up locally
@@ -159,11 +196,53 @@ The live demo runs as two Docker images on Google Cloud Run in Singapore: the we
 
 The web tests use the database in `web/.env.local`. They need the migrations and the demo seed, create their own small test businesses and remove them afterwards. They never call the ML service or the Claude API (both are replaced by stand-ins); the contract tests are the exception, and they only run when `ML_CONTRACT_URL` is set. GitHub Actions runs every suite on each push and pull request ([docs/deployment.md](docs/deployment.md#automatic-deploys-cicd)).
 
+## Limitations
+
+What the app does not do, or does only roughly. Each one is explained in the docs it belongs to.
+
+**Data and learning**
+
+A real bookkeeping mistake looks like cooking in the daily usage.
+
+A delivery or discard entered after that day's count still counts for that day.
+
+Dishes that always sell together cannot be told apart by recipe learning.
+
+Waste and over-use are valued at today's cost per unit, not the price paid for that delivery.
+
+An ingredient a dish stopped using still counts at its typed-in amount until the owner removes it.
+
+**Forecast**
+
+No deliveries are assumed, and stock about to expire still counts as usable.
+
+Before recipe learning has run, the typed-in amounts are used.
+
+**App**
+
+Desktop first: there are no phone layouts yet.
+
+The closing reminder works only while the app is open; there are no push notifications.
+
+Changing the opening hours also moves the day boundary for old entries.
+
+The g/kg, theme, font and text size choices are per browser, not per account.
+
+**Public demo**
+
+All data is synthetic, and visitors' changes last until the nightly reset.
+
+Anyone can use up the day's 30 Claude summaries; after that everyone gets the template.
+
+Anyone can block `demo_owner` for 15 minutes with 5 wrong passwords.
+
+After the ML service has been idle, the first forecast can say "Forecast unavailable" (waking takes about 14 seconds; the forecast waits 5).
+
 ## More detail
 
-- [docs/db.md](docs/db.md): migrations, tables, design choices, business day, daily usage view, cost per dish view, sales summaries, constraint tests, demo data, index check
+- [docs/db.md](docs/db.md): migrations, tables, design choices, business day, daily usage view, cost per dish view, sales summaries, constraint tests, demo data, index check, schema diagram, example SQL queries
 - [docs/ml.md](docs/ml.md): how recipes are learned, results on the demo data, noise cutoff, forecast, endpoints, how the web app uses it, tests
 - [docs/backend.md](docs/backend.md): code layout, database access, login, roles, request checks, API routes, stock rules, CSV upload, recipe learning in the app, report queries, sales summaries, change history, forecast, calling the private ML service, tests
 - [docs/deployment.md](docs/deployment.md): how the live demo runs on Cloud Run and Neon, accounts and permissions, settings and secrets, Docker images, deploying by hand, automatic deploys (CI/CD), first data load, money guards, live checks, limits
 - [docs/frontend.md](docs/frontend.md): pages, how a page checks the login, g/kg and money formatting, daily closing, reports and dashboard, charts, the sales summary card, the change history page, the forecast on the pages, the closing reminder, appearance (themes, text size, fonts), logo, tests, limits
-- [docs/retry_test_again.md](docs/retry_test_again.md): why a summary fell back to the template, resetting the live demo and the local database, running the tests again, checking the summaries live
+- [docs/operations.md](docs/operations.md): why a summary fell back to the template, resetting the live demo and the local database, running the tests again, checking the summaries live

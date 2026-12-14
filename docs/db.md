@@ -2,8 +2,6 @@
 
 PostgreSQL 16 with hand-written SQL migrations. There is no ORM: the web app uses the `pg` driver with parameterised queries only.
 
-Built in Phase 1 (migrations `001`–`011`). Phase 3 added `012`–`015` for the backend, Phase 4 added `016`, Phase 5 added `017`, and Phase 6 added `018`.
-
 Setup is in the [README](../README.md#1-database).
 
 ## Migrations
@@ -17,7 +15,7 @@ It also:
 
 An applied migration is never edited; a change gets a new numbered file.
 
-**Migrations on the live database (Phase 8).** Every automatic deploy runs `node migrate.js` on Neon *before* the new code goes live, and the old code keeps serving while the new version is checked, or for good if a check fails. So every migration must also work with the code that is already running ("expand and contract"):
+**Migrations on the live database.** Every automatic deploy runs `node migrate.js` on Neon *before* the new code goes live, and the old code keeps serving while the new version is checked, or for good if a check fails. So every migration must also work with the code that is already running ("expand and contract"):
 - **Expand first:** add new tables, new columns that are nullable or have a default, new views or functions. The old code simply does not use them.
 - **Contract later:** drop or rename a column or table only in a later deploy, after no running code uses it any more. A rename is: add the new column, write both, switch the reads, then drop the old one.
 - **No `CREATE INDEX CONCURRENTLY`** and other statements that cannot run inside a transaction: the runner puts each file in one.
@@ -130,9 +128,9 @@ A sales summary belongs to a **period**, not to one upload: the newest day, a fi
 
 The period CHECK uses `extract(isodow …)`, `extract(day …)` and `date + interval`, never `date_trunc` on a date: that returns a timestamp *with time zone*, so its answer would depend on the session's time zone.
 
-`llm_usage (business_id, day, calls)`, one row per business per business day, counts Claude calls for the limit of 30 a day (5 until 14 Dec 2026). It is counted up with one atomic upsert (see [backend.md](backend.md#sales-summaries)).
+`llm_usage (business_id, day, calls)`, one row per business per business day, counts Claude calls for the limit of 30 a day. It is counted up with one atomic upsert (see [backend.md](backend.md#sales-summaries)).
 
-`audit_log` was not changed: Phase 6 only writes more rows to it and reads it with keyset paging on the existing index `(business_id, at)` ([backend.md](backend.md#change-history)).
+`audit_log` is read with keyset paging on its index `(business_id, at)` ([backend.md](backend.md#change-history)).
 
 ## Constraint tests
 
@@ -163,7 +161,7 @@ The live database is rebuilt every night, so its dates, expiry alerts and foreca
 2. `node migrate.js`, in case a new migration came with the code.
 3. `db/reset_demo.sql`, in **one transaction**: `TRUNCATE businesses, login_failures RESTART IDENTITY CASCADE` (every business table goes with `businesses`; `schema_migrations` stays), then the new seed. If anything fails, nothing changes and the old demo data stays. The seed's own `BEGIN` prints one harmless warning, "there is already a transaction in progress", and its `COMMIT` commits everything together.
 
-The database address is the secret `DEMO_DATABASE_URL_DIRECT` of the GitHub environment `production`, which only `main` may use (until Phase 8 it was a repository secret): Neon's direct connection, because the migration runner holds a session lock. The first load on Neon was done by hand with the same script (14 Dec 2026), because scheduled jobs only run from `main`; see [deployment.md](deployment.md#first-data-load). The reset also clears the Claude limit and any blocked login, and gives the live site numbers that differ a little from this file (holidays fall on other days of the window).
+The database address is the secret `DEMO_DATABASE_URL_DIRECT` of the GitHub environment `production`, which only `main` may use: Neon's direct connection, because the migration runner holds a session lock. The first load on Neon was done by hand with the same script, because scheduled jobs only run from `main`; see [deployment.md](deployment.md#first-data-load). The reset also clears the Claude limit and any blocked login, and gives the live site numbers that differ a little from this file (holidays fall on other days of the window).
 
 ## Index check
 
@@ -176,3 +174,231 @@ The database address is the secret `DEMO_DATABASE_URL_DIRECT` of the GitHub envi
 | Pages read | 7 | 5,139 |
 
 That is about 240 times faster. Pages read are the `Buffers` at the top of each plan (planning not counted); all of them were already in memory (`shared hit`), so these are warm timings on a laptop. Reproduce it with `psql "$DATABASE_URL" -f explain_demo.sql` from `db/`.
+
+## Schema diagram
+
+The 15 tables after migration `018` (`schema_migrations` is left out). Only the key columns are shown; every column and constraint is in `db/migrations/`. Every business table carries `business_id`, and links between rows of one business use composite foreign keys, so the database refuses a row that mixes two businesses.
+
+```mermaid
+erDiagram
+    businesses ||--o{ users : "has"
+    businesses ||--o{ ingredients : "has"
+    businesses ||--o{ menu_items : "has"
+    businesses ||--o{ uploads : "has"
+    businesses ||--o{ sales : "has"
+    businesses ||--o{ sales_summaries : "has"
+    businesses ||--o{ llm_usage : "has"
+    businesses ||--o{ audit_log : "has"
+    ingredients ||--o{ ingredient_batches : "delivered as"
+    ingredients ||--o{ stock_counts : "counted in"
+    ingredients ||--o{ stock_adjustments : "changed by"
+    ingredients ||--o{ recipes : "used in"
+    menu_items ||--o{ recipes : "made with"
+    menu_items ||--o{ sales : "sold as"
+    uploads ||--o{ sales : "contains"
+    users ||--o{ uploads : "uploaded"
+
+    businesses {
+        bigint id PK
+        text name
+        time opens_at
+        time closes_at
+        int closing_window_minutes
+    }
+    users {
+        bigint id PK
+        bigint business_id FK
+        text username "unique, any case"
+        text email "unique, any case"
+        text password_hash
+        text role "owner or staff"
+        boolean active
+    }
+    ingredients {
+        bigint id PK
+        bigint business_id FK
+        text name "lower case, unique per business"
+        text unit "g, ml or pcs"
+        numeric cost_per_unit
+        numeric min_level
+        numeric max_level
+        boolean active
+    }
+    ingredient_batches {
+        bigint id PK
+        bigint ingredient_id FK
+        numeric qty_received
+        numeric qty_remaining
+        date received_at
+        date expires_at
+        text source "delivery or correction"
+    }
+    stock_counts {
+        bigint id PK
+        bigint ingredient_id FK
+        numeric counted_qty
+        timestamptz counted_at
+        bigint counted_by FK
+    }
+    stock_adjustments {
+        bigint id PK
+        bigint ingredient_id FK
+        numeric qty_change
+        text reason "discard, loss or correction"
+        date adjusted_on
+    }
+    menu_items {
+        bigint id PK
+        bigint business_id FK
+        text name "unique per business"
+        numeric price
+        boolean active
+    }
+    recipes {
+        bigint id PK
+        bigint business_id FK
+        bigint menu_item_id FK
+        bigint ingredient_id FK
+        numeric manual_qty "typed in"
+        numeric learned_qty "from recipe learning"
+    }
+    uploads {
+        bigint id PK
+        bigint business_id FK
+        bigint uploaded_by FK
+        text filename
+        date period_start
+        date period_end
+    }
+    sales {
+        bigint id PK
+        bigint business_id FK
+        bigint menu_item_id FK
+        bigint upload_id FK
+        date sold_on
+        int quantity
+        numeric unit_price "price at the time of sale"
+    }
+    sales_summaries {
+        bigint id PK
+        bigint business_id FK
+        text kind "day, week or month"
+        date period_start
+        jsonb stats_json
+        text summary_text
+        text source "llm or template"
+    }
+    llm_usage {
+        bigint business_id PK
+        date day PK
+        int calls
+    }
+    audit_log {
+        bigint id PK
+        bigint business_id FK
+        bigint user_id FK
+        text entity
+        text field
+        text old_value
+        text new_value
+        timestamptz at
+    }
+    login_failures {
+        text login PK
+        int failures
+        timestamptz last_failed_at
+    }
+```
+
+## Example SQL queries
+
+Four queries from the app, copied as they run. Each one shows a technique; the files they come from hold the full context.
+
+### 1. Daily usage: a view with a window function
+
+What really left the shelf each day: yesterday's count + deliveries + discards and losses − today's count. `lag()` puts yesterday's count next to today's. From `db/migrations/015_daily_usage_view.sql` (shortened: the `DISTINCT ON` step that keeps the latest count per day is left out).
+
+```sql
+paired AS (
+  SELECT business_id, ingredient_id, day,
+         lag(counted_qty) OVER w AS start_stock,
+         lag(day)         OVER w AS previous_day,
+         counted_qty              AS end_stock
+    FROM counts
+  WINDOW w AS (PARTITION BY ingredient_id ORDER BY day)
+)
+SELECT p.business_id, p.ingredient_id, p.day,
+       p.start_stock + d.delivered + r.removed - p.end_stock AS actual_use
+  FROM paired p
+  CROSS JOIN LATERAL (
+    SELECT COALESCE(sum(b.qty_received), 0) AS delivered
+      FROM ingredient_batches b
+     WHERE b.ingredient_id = p.ingredient_id AND b.received_at = p.day AND b.source = 'delivery'
+  ) d
+  CROSS JOIN LATERAL (
+    SELECT COALESCE(sum(a.qty_change), 0) AS removed
+      FROM stock_adjustments a
+     WHERE a.ingredient_id = p.ingredient_id AND a.adjusted_on = p.day AND a.reason IN ('discard', 'loss')
+  ) r
+ WHERE p.previous_day = p.day - 1;
+```
+
+### 2. Waste report: CTEs, `FILTER` and window totals
+
+One statement in named steps: usage, expected use from the recipes, over-use, and stock thrown away or lost. The totals are window sums over the rounded rows, so the rows on screen always add up to the total. From `web/lib/queries/waste.ts` (shortened to the waste step and the final select).
+
+```sql
+removed AS (
+  SELECT a.ingredient_id,
+         COALESCE(-sum(a.qty_change) FILTER (WHERE a.reason = 'discard'), 0) AS thrown_away,
+         COALESCE(-sum(a.qty_change) FILTER (WHERE a.reason = 'loss'), 0)    AS lost
+    FROM stock_adjustments a
+    JOIN ingredients i ON i.id = a.ingredient_id
+   WHERE i.business_id = $1 AND a.adjusted_on BETWEEN $2 AND $3 AND a.reason IN ('discard', 'loss')
+   GROUP BY a.ingredient_id
+)
+...
+SELECT lines.*,
+       thrown_cost + lost_cost AS waste_cost,
+       COALESCE(sum(thrown_cost + lost_cost) OVER (), 0) AS waste_total,
+       COALESCE(sum(difference_cost) OVER (), 0) AS over_use_total
+  FROM lines
+ ORDER BY ingredient;
+```
+
+### 3. Forecast history: gaps and islands
+
+The forecast needs the latest unbroken run of sales days. In an unbroken run, `day − row_number()` stays the same; after a gap it jumps, so that value names each run. From `web/lib/queries/forecast.ts`.
+
+```sql
+WITH days AS (
+  SELECT DISTINCT s.sold_on AS day
+    FROM sales s
+    JOIN menu_items m ON m.id = s.menu_item_id AND m.business_id = $1 AND m.active
+   WHERE s.business_id = $1
+), islands AS (
+  SELECT day, day - (row_number() OVER (ORDER BY day))::int AS island FROM days
+), latest AS (
+  SELECT min(day) AS first_day, max(day) AS last_day
+    FROM islands
+   WHERE island = (SELECT island FROM islands ORDER BY day DESC LIMIT 1)
+)
+SELECT greatest(first_day, last_day - ($2::int - 1)) AS first_day, last_day,
+       last_day - greatest(first_day, last_day - ($2::int - 1)) + 1 AS days
+  FROM latest
+ WHERE last_day IS NOT NULL;
+```
+
+### 4. The daily Claude limit: one atomic upsert
+
+Books one Claude call for today, but only while the business is under its limit. Two requests at the same moment cannot both take the last call: the row lock of `ON CONFLICT` makes them take turns, and `RETURNING` gives a row only when a call was booked. From `web/lib/queries/summaries.ts`.
+
+```sql
+INSERT INTO llm_usage (business_id, day, calls)
+VALUES ($1, business_day($1, now()), 1)
+ON CONFLICT (business_id, day) DO UPDATE SET calls = llm_usage.calls + 1
+ WHERE llm_usage.calls < $2
+RETURNING calls;
+```
+
+The index check above shows a fifth: `EXPLAIN (ANALYZE, BUFFERS)` before and after an index.

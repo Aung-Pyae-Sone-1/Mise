@@ -1,4 +1,4 @@
-# Retry and test again
+# Operations
 
 How to find out why a sales summary fell back to the template, how to reset the
 demo data and the Claude limit (live and on your Mac), and how to run the tests
@@ -17,7 +17,7 @@ key or the answer itself:
 | `Claude API answered 401` | The key in Secret Manager is wrong or revoked | Add a new version of the secret `mise-anthropic-key`, then deploy |
 | `Claude API answered 429` | Too many requests at once for the account's rate limit | Wait a minute, then try again |
 | `Claude API answered 529` | Anthropic is overloaded | Try again later |
-| `Claude API did not finish its answer: max_tokens` | The answer was cut off at the token limit | See below (fixed on 14 Dec 2026) |
+| `Claude API did not finish its answer: max_tokens` | The answer was cut off at the token limit | Turn off thinking in the request (below) |
 | `Claude API did not finish its answer: refusal` | Claude declined the request | Read the facts that were sent; it should not happen with sales numbers |
 | `Claude API answer was empty or too long: N characters` | No text, or more than 2,000 characters | Check the instruction in `web/lib/llm.ts` |
 | `Claude's summary used numbers that are not in the facts: …` | The number check threw the text away (shown as a different reason on the card) | Nothing: the template is the safe answer |
@@ -30,11 +30,10 @@ gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.serv
 
 Times are UTC: add 7 hours for Bangkok.
 
-**Found on 14 Dec 2026:** every failure was `max_tokens`. Claude Haiku 5.5 "thinks"
-before answering unless the request turns it off, and the thinking counts toward the
-400-token limit. The larger Week facts made it think until the limit was used up,
-before any text. Fixed in `web/lib/llm.ts` with `thinking: { type: "disabled" }`:
-writing sentences from finished facts needs no thinking.
+**`max_tokens`:** Claude Haiku 5.5 "thinks" before answering unless the request turns
+it off, and the thinking counts toward the 400-token limit. `web/lib/llm.ts` sends
+`thinking: { type: "disabled" }`, because writing sentences from finished facts needs
+no thinking; a test requires that line.
 
 A template summary can be written again with **Try Claude again** on the card. Each
 try uses one of the 30 Claude calls of the day.
@@ -85,50 +84,14 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f reset_demo.sql
 
 ## 4. Run the tests again
 
-The tests never need a reset: CI gives every run a fresh, empty Postgres, and the
-web tests create their own small test businesses and remove them afterwards.
+The commands for each suite are in the [README](../README.md#tests). The tests never
+need a reset: CI gives every run a fresh, empty Postgres, and the web tests create
+their own small test businesses and remove them afterwards. The contract tests are the
+exception: they check the documented demo results, so they expect the committed demo
+seed (section 3, last command).
 
-**On GitHub:** open the run in **Actions** and click **Re-run all jobs**. On `main`
-that also deploys again, unless the commit only changed docs.
-
-**On your Mac,** with the local database running (`docker compose up -d`) and its
-address loaded as in section 3:
-
-From `db/` (72 constraint tests):
-
-```
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql
-```
-
-From `ml/` (24 tests), with its virtual environment active:
-
-```
-pytest
-```
-
-From `web/` (481 tests, type check, lint):
-
-```
-npm test
-```
-
-```
-npm run typecheck
-```
-
-```
-npm run lint
-```
-
-The 4 contract tests need the real ML service running (step 3 of the README's local
-setup). From `web/`:
-
-```
-ML_CONTRACT_URL=http://127.0.0.1:8000 npx vitest run tests/ml-contract.test.ts
-```
-
-They check the documented demo results, so they expect the committed demo seed
-(section 3, last command).
+To run them again on GitHub, open the run in **Actions** and click **Re-run all jobs**.
+On `main` that also deploys again, unless the commit only changed docs.
 
 ## 5. Check the summaries on the live site
 

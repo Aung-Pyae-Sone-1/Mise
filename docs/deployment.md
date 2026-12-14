@@ -1,6 +1,6 @@
 # Deployment
 
-Built in Phase 7 (13–14 Dec 2026). The live demo runs on Google Cloud Run in Singapore, with a Neon Postgres database next to it.
+The live demo runs on Google Cloud Run in Singapore, with a Neon Postgres database next to it.
 
 Live: **https://mise-web-435588767686.asia-southeast1.run.app** (logins `demo_owner` / `owner123` and `demo_staff` / `staff123`; all data is synthetic and rebuilt every night).
 
@@ -101,7 +101,7 @@ Applied with `gcloud artifacts repositories set-cleanup-policies mise --location
 
 ## Deploying a new version
 
-Normally a merge into `main` deploys by itself ([Automatic deploys](#automatic-deploys-cicd)). By hand, after building and uploading (above), from the project folder, use the same steps as the deploy job. Since the first automatic deploy, traffic is pinned to a named version, so a plain `gcloud run deploy` would create a version that gets **no** visitors:
+Normally a merge into `main` deploys by itself ([Automatic deploys](#automatic-deploys-cicd)). By hand, after building and uploading (above), from the project folder, use the same steps as the deploy job. Traffic is pinned to a named version by the automatic deploys, so a plain `gcloud run deploy` would create a version that gets **no** visitors:
 
 ```
 gcloud run deploy mise-ml --image=asia-southeast1-docker.pkg.dev/mise-4444/mise/mise-ml:$TAG --no-traffic --tag=c-$TAG
@@ -123,7 +123,7 @@ Service accounts take a moment to appear after they are created: a deploy in the
 
 ## Automatic deploys (CI/CD)
 
-Added in Phase 8 (14 Dec 2026). One workflow, `.github/workflows/ci.yml`, runs on every push and every pull request. Its four test jobs run at the same time on fresh GitHub machines; the deploy job runs only for a push to `main`, and only after all four passed.
+One workflow, `.github/workflows/ci.yml`, runs on every push and every pull request. Its four test jobs run at the same time on fresh GitHub machines; the deploy job runs only for a push to `main`, and only after all four passed.
 
 | Job | What it does |
 |---|---|
@@ -153,7 +153,7 @@ Nothing on the project. The deployer cannot read the secrets: Cloud Run reads th
 
 **GitHub settings.** The environment `production` may only be used from `main` and holds the secret `DEMO_DATABASE_URL_DIRECT` (Neon's direct address, used by the deploy and the nightly reset). A ruleset on `main`: changes only through a pull request (0 approvals, so a single developer can merge) whose `database`, `ml`, `web` and `contract` checks passed; no force pushes; `main` cannot be deleted.
 
-Set up on 14 Dec 2026 with (from any folder):
+Set up once with (from any folder):
 
 ```
 gcloud services enable iamcredentials.googleapis.com sts.googleapis.com iam.googleapis.com
@@ -177,13 +177,13 @@ gcloud iam service-accounts add-iam-policy-binding mise-ml@mise-4444.iam.gservic
 5. `mise-web`: the same, checked on its own address: `/api/health` (it starts, reads the secrets, reaches Neon), `/login` answers `200`, `/inventory` answers `307` to `/login`, `POST /api/ml/wake` answers `204`. Logging in cannot be checked there: Auth.js sends the browser to the main address (`AUTH_URL`), which still serves the old version. Then switch all traffic and remove the tag.
 6. Check `/api/health` on the live address.
 
-**Docs-only pushes skip the deploy** (added 14 Dec 2026). The `changes` job compares the push with where `main` was before it (`github.event.before`). If every changed file is a `*.md` file or lies under `docs/` (screenshots included), the deploy job is skipped: the app never reads those files. The four test jobs still run, so a pull request's required checks always report (a `paths-ignore` filter would have left docs PRs waiting for checks that never come). When the earlier commit cannot be found, it deploys. One edge: if a code deploy failed and the next push changes only docs, nothing is deployed; re-run the failed run (Actions → the run → Re-run all jobs) or merge the fix.
+**Docs-only pushes skip the deploy.** The `changes` job compares the push with where `main` was before it (`github.event.before`). If every changed file is a `*.md` file or lies under `docs/` (screenshots included), the deploy job is skipped: the app never reads those files. The four test jobs still run, so a pull request's required checks always report (a `paths-ignore` filter would have left docs PRs waiting for checks that never come). When the earlier commit cannot be found, it deploys. One edge: if a code deploy failed and the next push changes only docs, nothing is deployed; re-run the failed run (Actions → the run → Re-run all jobs) or merge the fix.
 
 ML goes first because the web app always calls the ML service's main address: new web code is checked against the new ML service. Deploys never overlap (a concurrency group), and one is never cut off halfway.
 
 **If a check fails,** the job stops before the switch: visitors keep the old version, and nothing needs undoing. If the web check fails after the ML switch, the live site runs the new ML service with the old web app, so ML changes must stay backward compatible too. A failed version keeps its tag (its own address) for looking into; remove it with `gcloud run services update-traffic SERVICE --remove-tags=TAG`.
 
-**If a problem shows up after the switch,** roll forward (decided 14 Dec 2026): fix it, or `git revert` the commit, and merge; CI/CD deploys the fix in about 10 minutes. Switching traffic back to the previous version by hand is possible only while its image still exists:
+**If a problem shows up after the switch,** roll forward: fix it, or `git revert` the commit, and merge; CI/CD deploys the fix in about 10 minutes. Switching traffic back to the previous version by hand is possible only while its image still exists:
 
 ```
 gcloud run revisions list --service=mise-web --region=asia-southeast1 --format="table(name,active)"
@@ -194,7 +194,7 @@ The cleanup rule deletes older images after about a day, and Cloud Run keeps its
 
 ## First data load
 
-The nightly job only runs from `main`, so the first load was done by hand from the Mac, with Neon's **direct** address typed in without showing it (`read -rs`), from `db/`:
+Scheduled jobs only run from `main`, so the first load is done by hand from the Mac, with Neon's **direct** address typed in without showing it (`read -rs`), from `db/`:
 
 ```
 read -rs NEON_DIRECT
@@ -203,9 +203,7 @@ node migrate.js
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f reset_demo.sql
 ```
 
-Result: 18 migrations applied; 1 business, 2 users, 612 sales, last sale 12 Dec 2026 (the committed seed). The nightly job needs the same direct address as the secret `DEMO_DATABASE_URL_DIRECT` (first a repository secret; since Phase 8 a secret of the GitHub environment `production`: Settings → Environments → production).
-
-The secret was added on 14 Dec 2026 and the job was run once by hand (Actions → Reset demo data → Run workflow, branch `main`): green in 29 seconds, all 18 migrations skipped (already applied), and the newest upload on the live site was 13 Dec 2026 (yesterday in Bangkok).
+After that the nightly reset keeps the data current. It needs the same direct address as the secret `DEMO_DATABASE_URL_DIRECT` of the GitHub environment `production` (Settings → Environments → production).
 
 ## Money guards
 
@@ -215,11 +213,11 @@ The secret was added on 14 Dec 2026 and the job was run once by hand (Actions �
 | Min 0 instances | Nothing runs, and nothing is billed, while nobody visits |
 | Spend cap on Cloud Run (฿150, about $4.5) | Google pauses new Cloud Run requests in the project when the month's estimated cost reaches it, until the 1st of the next month or until lifted by hand. It counts list price without the free tier or credits, so it triggers early rather than late |
 | Alerts-only budget (฿150, the billing account) | Emails at 50%, 90% and 100% of the real bill |
-| Claude: 30 calls per business per day (5 until 14 Dec 2026; about $0.01 a day at most) | Then summaries use the template ([backend.md](backend.md)) |
+| Claude: 30 calls per business per day (about $0.01 a day at most) | Then summaries use the template ([backend.md](backend.md)) |
 
 Cloud Run's free allowance each month (requests, CPU and memory time), Artifact Registry's free 0.5 GB, 3 secrets in Secret Manager (6 versions free), Neon Free and GitHub Actions keep a portfolio demo at no cost.
 
-## Live checks (14 Dec 2026)
+## Verified on the live site
 
 | Check | Result |
 |---|---|
@@ -229,7 +227,7 @@ Cloud Run's free allowance each month (requests, CPU and memory time), Artifact 
 | Link preview | `og:image` points at the live address |
 | `mise-ml` `/health` without a token | `403` |
 | `mise-ml` `/health` with a token | `{"status":"ok"}`; `/docs` gives `404` |
-| Owner in the browser | Every page; the forecast on Inventory and recipe learning (both through the private ML service); the sample sales file; a Month summary written by Claude; the template with "today's Claude summaries are used up" after 5 calls (the limit was 5 then) |
+| Owner in the browser | Every page; the forecast on Inventory and recipe learning (both through the private ML service); the sample sales file; a Month summary written by Claude; the template with "today's Claude summaries are used up" once the daily limit was reached |
 | Logging out | Lands on `…run.app/logged-out` (the `AUTH_URL` check) |
 | Staff in the browser | No Reports link and no money; `/reports` sends them home |
 | Settings | `mise-web` runs as `mise-web`, `maxScale: '2'`, startup CPU boost, 1 CPU, 512 MiB; the 3 secrets appear only as names |
@@ -237,7 +235,7 @@ Cloud Run's free allowance each month (requests, CPU and memory time), Artifact 
 | ML service, awake | `/health` answers in 0.19–0.32 s |
 | ML service, waking up (after a long idle period) | `/health` answered in 13.9 s; called again at once, 0.27 s |
 
-The wake-up time is above the 5 seconds the forecast waits (`web/lib/ml.ts`): Cloud Run first starts a container, then Python loads pandas, numpy and scipy before the service can answer. It was measured from the Mac with the student's own Google login (an owner may call the private service), once after a long quiet period and then again at once:
+The wake-up time is above the 5 seconds the forecast waits (`web/lib/ml.ts`): Cloud Run first starts a container, then Python loads pandas, numpy and scipy before the service can answer. It was measured from the Mac with the project owner's Google login (an owner may call the private service), once after a long quiet period and then again at once:
 
 ```
 ML_URL=https://mise-ml-ri3t5cstra-as.a.run.app
@@ -252,4 +250,4 @@ The token is made before `curl` starts, so `time_total` is the call alone.
 - Anyone can use up the day's 30 Claude summaries; after that everyone gets the template until the next business day.
 - Anyone can block `demo_owner` for 15 minutes with 5 wrong passwords.
 - Visitors' changes stay until the nightly reset.
-- The first forecast after the ML service has been idle says "Forecast unavailable": waking up takes about 14 seconds and the forecast waits 5. The timeout stays 5 seconds so a page never hangs. Since Phase 8 opening the login page wakes the service (`POST /api/ml/wake`), so this mostly hits visitors who come back with a login cookie and skip the login page.
+- The first forecast after the ML service has been idle says "Forecast unavailable": waking up takes about 14 seconds and the forecast waits 5. The timeout stays 5 seconds so a page never hangs. Opening the login page wakes the service (`POST /api/ml/wake`), so this mostly hits visitors who come back with a login cookie and skip the login page.
