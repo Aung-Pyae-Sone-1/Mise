@@ -202,7 +202,7 @@ Added in Phase 6 (feature 9). Our SQL computes every number; Claude only writes 
 
 1. Claude's summary of the period already exists: returned, no new call.
 2. The numbers become facts: text such as `"฿72,200"` and `"-37.9%"` (`summaryFacts()`).
-3. Who writes: no key → template (`no_api_key`); 5 Claude calls today already → template (`daily_limit`); Claude fails → template (`api_error`); a number in Claude's text that is not in the facts → template (`number_check`). Otherwise Claude's text.
+3. Who writes: no key → template (`no_api_key`); 30 Claude calls today already → template (`daily_limit`); Claude fails → template (`api_error`); a number in Claude's text that is not in the facts → template (`number_check`). Otherwise Claude's text.
 4. Saved, unless the sales changed meanwhile.
 
 **The Claude call** (`lib/llm.ts`): `POST https://api.anthropic.com/v1/messages` with plain `fetch`, model `claude-haiku-5-5`, at most 400 output tokens, a 20-second timeout and no retries. The key is `ANTHROPIC_API_KEY` in `web/.env.local`, read on the server only and never logged (only the status code is). Anything other than a finished answer (`stop_reason` `end_turn`), such as an error status or a cut-off text, counts as a failure.
@@ -214,7 +214,7 @@ Added in Phase 6 (feature 9). Our SQL computes every number; Claude only writes 
 ```sql
 INSERT INTO llm_usage (business_id, day, calls) VALUES ($1, business_day($1, now()), 1)
 ON CONFLICT (business_id, day) DO UPDATE SET calls = llm_usage.calls + 1
- WHERE llm_usage.calls < 5
+ WHERE llm_usage.calls < 30
 RETURNING calls
 ```
 

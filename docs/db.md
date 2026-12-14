@@ -130,7 +130,7 @@ A sales summary belongs to a **period**, not to one upload: the newest day, a fi
 
 The period CHECK uses `extract(isodow …)`, `extract(day …)` and `date + interval`, never `date_trunc` on a date: that returns a timestamp *with time zone*, so its answer would depend on the session's time zone.
 
-`llm_usage (business_id, day, calls)`, one row per business per business day, counts Claude calls for the limit of 5 a day. It is counted up with one atomic upsert (see [backend.md](backend.md#sales-summaries)).
+`llm_usage (business_id, day, calls)`, one row per business per business day, counts Claude calls for the limit of 30 a day (5 until 14 Dec 2026). It is counted up with one atomic upsert (see [backend.md](backend.md#sales-summaries)).
 
 `audit_log` was not changed: Phase 6 only writes more rows to it and reads it with keyset paging on the existing index `(business_id, at)` ([backend.md](backend.md#change-history)).
 
