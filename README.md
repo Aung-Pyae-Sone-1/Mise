@@ -92,7 +92,7 @@ Live, both run as Docker images on Google Cloud Run in Singapore, the database i
 | `db/` | Migrations, migration runner, constraint tests, demo seed |
 | `ml/` | Recipe learning notebook and the FastAPI service |
 | `data/` | Synthetic data generator, sample sales CSV, answer key |
-| `docs/` | Details for each part: [database](docs/db.md), [ML service](docs/ml.md), [backend](docs/backend.md), [frontend](docs/frontend.md), [deployment](docs/deployment.md), [operations](docs/operations.md) |
+| `docs/` | Details for each part: [database](docs/db.md), [ML service](docs/ml.md), [backend](docs/backend.md), [frontend](docs/frontend.md), [deployment](docs/deployment.md), [operations](docs/operations.md), [security](docs/security.md) |
 | `.github/workflows/` | CI/CD (`ci.yml`: the tests on every push and pull request, then automatic deploys from `main`) and the nightly reset of the live demo data |
 
 ## Set up locally
@@ -193,7 +193,7 @@ The live demo runs as two Docker images on Google Cloud Run in Singapore: the we
 |---|---|---|
 | Database | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests.sql` (from `db/`) | 72 constraint tests, rolled back at the end |
 | ML service | `pytest` (from `ml/`) | 24 tests |
-| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 481 tests |
+| Web app | `npm test`, `npm run typecheck`, `npm run lint` (from `web/`) | 488 tests |
 | Web app against the real ML service | `npx vitest run tests/ml-contract.test.ts` (from `web/`, with the ML service running and `ML_CONTRACT_URL` set to its address) | 4 contract tests |
 
 The web tests use the database in `web/.env.local`. They need the migrations and the demo seed, create their own small test businesses and remove them afterwards. They never call the ML service or the Claude API (both are replaced by stand-ins); the contract tests are the exception, and they only run when `ML_CONTRACT_URL` is set. GitHub Actions runs every suite on each push and pull request ([docs/deployment.md](docs/deployment.md#automatic-deploys-cicd)).
@@ -234,6 +234,8 @@ The g/kg, theme, font and text size choices are per browser, not per account.
 
 All data is synthetic, and visitors' changes last until the nightly reset.
 
+There is no sign-up, and only the two demo usernames can log in. Any other name is refused before the database is used, so a flood of made-up names costs almost nothing ([docs/security.md](docs/security.md)).
+
 Anyone can use up the day's 30 Claude summaries; after that everyone gets the template.
 
 Anyone can block `demo_owner` for 15 minutes with 5 wrong passwords.
@@ -248,3 +250,4 @@ After the ML service has been idle, the first forecast can say "Forecast unavail
 - [docs/deployment.md](docs/deployment.md): how the live demo runs on Cloud Run and Neon, accounts and permissions, settings and secrets, Docker images, deploying by hand, automatic deploys (CI/CD), first data load, money guards, live checks, limits
 - [docs/frontend.md](docs/frontend.md): pages, how a page checks the login, g/kg and money formatting, daily closing, reports and dashboard, charts, the sales summary card, the change history page, the forecast on the pages, the closing reminder, appearance (themes, text size, fonts), logo, tests, limits
 - [docs/operations.md](docs/operations.md): why a summary fell back to the template, resetting the live demo and the local database, running the tests again, checking the summaries live
+- [docs/security.md](docs/security.md): what protects the app, the security review, the demo login names, clickjacking protection, ideas left out and why, known limits

@@ -10,7 +10,7 @@ It uses the database from [db.md](db.md) and the ML service from [ml.md](ml.md).
 |---|---|
 | `lib/db.ts` | One `pg` connection pool and `withTransaction()` |
 | `lib/queries/` | Typed query functions, one file per table group. Route handlers never build SQL |
-| `lib/auth/` | Login check, wrong-password limit, permissions table, `requireUser()` |
+| `lib/auth/` | Login check, the demo login names, wrong-password limit, permissions table, `requireUser()` |
 | `lib/validate.ts`, `lib/schemas.ts` | Request body size limits and Zod schemas |
 | `lib/csv.ts`, `lib/sales-csv.ts` | CSV parser and sales file checks |
 | `lib/ml.ts`, `lib/ml-auth.ts`, `lib/learning.ts` | ML service calls (recipe learning, forecast), the Google sign-in for those calls on Cloud Run, and the noise cutoff |
@@ -30,8 +30,10 @@ It uses the database from [db.md](db.md) and the ML service from [ml.md](ml.md).
 
 - Auth.js v5 (`next-auth`, pinned to `5.0.0-beta.32`, because v5 is still a beta) with the Credentials provider. Passwords are checked with bcrypt.
 - Sessions are JWT cookies, valid for 12 hours, holding only the user's id. `AUTH_SECRET` signs them.
-- An unknown username is still checked against a dummy hash, so the answer takes the same time and does not reveal which names exist.
-- **Wrong-password limit:** after 5 wrong tries (each within 15 minutes of the last), that login name is blocked for 15 minutes, even with the right password. Unknown names are counted too. Known limit: someone can block a real user for 15 minutes on purpose.
+- **Only the two demo names can log in** (`lib/auth/demo-logins.ts`): `demo_owner` and `demo_staff`, capitals ignored. Any other name is refused at once, without the database or bcrypt, and is not counted, so a flood of made-up names costs almost nothing. Remove this check before adding more accounts (the Team feature). Why, and the trade-off: [security.md](security.md#change-1-only-the-two-demo-names-can-log-in).
+- A demo name with no active user is still checked against a dummy hash, so the answer takes as long as a wrong password.
+- **Wrong-password limit:** after 5 wrong tries (each within 15 minutes of the last), that login name is blocked for 15 minutes, even with the right password. Known limit: someone can block a demo account for 15 minutes on purpose.
+- Every response forbids being shown in a frame on another site (clickjacking protection, `headers()` in `next.config.ts`): [security.md](security.md#change-2-clickjacking-protection).
 
 ## Roles and checks
 
@@ -265,7 +267,7 @@ The Google side (the `mise-web` and `mise-ml` service accounts, the Cloud Run In
 
 ## Tests
 
-From the project folder. `npm test` runs all 481 tests (backend and frontend together). The 4 contract tests in `tests/ml-contract.test.ts` call the real ML service instead of a stand-in, so they only run when `ML_CONTRACT_URL` is set (the `contract` job in CI does that).
+From the project folder. `npm test` runs all 488 tests (backend and frontend together). The 4 contract tests in `tests/ml-contract.test.ts` call the real ML service instead of a stand-in, so they only run when `ML_CONTRACT_URL` is set (the `contract` job in CI does that).
 
 ```
 cd web
