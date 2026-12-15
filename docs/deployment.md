@@ -129,7 +129,7 @@ One workflow, `.github/workflows/ci.yml`, runs on every push and every pull requ
 |---|---|
 | `database` | A throwaway Postgres 16 (a GitHub service container, "trust" login with no password, deleted after the job); the migrations; the 72 constraint tests |
 | `ml` | Python 3.14; `requirements-dev.txt`; the 24 ML tests |
-| `web` | A throwaway Postgres 16 with the migrations and the demo seed; the 481 web tests, type check, lint and the production build |
+| `web` | A throwaway Postgres 16 with the migrations and the demo seed; the 488 web tests, type check, lint and the production build |
 | `contract` | The real ML service (`requirements.txt` only, `MISE_ENV=production`) next to the demo seed; the 4 contract tests in `web/tests/ml-contract.test.ts`, which run the web app's own code against it. The other web tests use a stand-in, so they would not notice if the two stopped agreeing on the JSON |
 | `changes` | Only on `main`: decides whether the push needs a deploy (docs-only pushes do not, below) |
 | `deploy` | Only on `main`: build, check, switch (below) |

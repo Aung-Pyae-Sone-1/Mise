@@ -1,14 +1,19 @@
 import bcrypt from "bcryptjs";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { pool } from "../lib/db";
 import { LOCK_MINUTES, MAX_FAILURES, verifyLogin } from "../lib/auth/verify-login";
 import { findActiveUserById } from "../lib/queries/users";
+
+// These tests check the limit itself, with temporary users. Only the two demo
+// names may log in (lib/auth/demo-logins.ts), so here every name is let through.
+// The name check has its own tests (tests/demo-logins.test.ts).
+vi.mock("../lib/auth/demo-logins", () => ({ isDemoLogin: () => true }));
 
 // Temporary users, created before the tests and deleted after them.
 const stamp = Date.now();
 const NAME = `test_limit_${stamp}`;
 const OFF = `test_off_${stamp}`;
-const GHOST = `test_ghost_${stamp}`; // never exists as a user
+const GHOST = `test_ghost_${stamp}`; // a name with no user, like a demo name whose user is gone
 const RIGHT = "right123";
 
 async function failures(login: string) {
@@ -77,7 +82,7 @@ describe("wrong-password limit", () => {
     expect(await failures(NAME)).toBe(1);
   });
 
-  it("counts names that do not exist too, so a block reveals nothing", async () => {
+  it("counts a name with no user too, so a block reveals nothing", async () => {
     await failTimes(GHOST, MAX_FAILURES);
     expect(await failures(GHOST)).toBe(MAX_FAILURES);
   });
