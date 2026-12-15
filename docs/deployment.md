@@ -13,7 +13,7 @@ Browser ──https──> mise-web (Cloud Run, public)
                      ├──> mise-ml (Cloud Run, private) ── with a Google ID token
                      └──> Claude API (sales summary text only)
 
-GitHub Actions (03:00 Bangkok, every night) ──> Neon (direct connection): rebuild the demo data
+GitHub Actions (03:17 Bangkok, every night) ──> Neon (direct connection): rebuild the demo data
 GitHub Actions (every push to main, after the tests) ──> Artifact Registry, Neon migrations, Cloud Run: deploy
 ```
 

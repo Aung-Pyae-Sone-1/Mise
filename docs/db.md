@@ -155,7 +155,7 @@ Loaded seed: 1 business, 2 users, 15 ingredients, 11 menu items, 28 recipe rows,
 
 ### Nightly reset of the live demo
 
-The live database is rebuilt every night, so its dates, expiry alerts and forecast stay current and visitors' changes are undone. `.github/workflows/reset-demo.yml` runs at 03:00 Bangkok (20:00 UTC; GitHub runs schedules in UTC, and only from `main`) and can also be started by hand from the Actions tab:
+The live database is rebuilt every night, so its dates, expiry alerts and forecast stay current and visitors' changes are undone. `.github/workflows/reset-demo.yml` runs at 03:17 Bangkok (20:17 UTC, not on the hour, when GitHub is busiest and may drop scheduled runs; GitHub runs schedules in UTC, and only from `main`) and can also be started by hand from the Actions tab:
 
 1. `generate.py --end` yesterday in Bangkok (`TZ=Asia/Bangkok`, because the runner's clock is UTC). The new data is made before the database is touched.
 2. `node migrate.js`, in case a new migration came with the code.
