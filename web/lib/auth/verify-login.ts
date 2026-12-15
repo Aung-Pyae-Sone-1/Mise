@@ -1,11 +1,12 @@
 import bcrypt from "bcryptjs";
+import { isDemoLogin } from "@/lib/auth/demo-logins";
 import { clearLoginFailures, isLoginLocked, recordLoginFailure } from "@/lib/queries/login-failures";
 import { findActiveUserByUsername } from "@/lib/queries/users";
 
 // A real bcrypt hash (cost 12, like the demo users) of a password nobody uses.
-// When the username does not exist we still check against this, so a wrong
-// username takes as long as a wrong password. Otherwise the response time
-// would tell an attacker which usernames exist.
+// When a demo name has no active user (for example demo_staff switched off), we
+// still check against this, so the answer takes as long as a wrong password.
+// Names that are not demo names never get this far (see isDemoLogin below).
 export const DUMMY_HASH = "$2b$12$1capDqcwJqBO5M/ct9doQu1RqSgOdMitWxPp4Jo5V28dtCdT5pBmi";
 
 const MAX_USERNAME = 100;
@@ -28,6 +29,11 @@ export async function verifyLogin(username: unknown, password: unknown): Promise
   if (login === "" || login.length > MAX_USERNAME) return null;
   if (password === "" || password.length > MAX_PASSWORD) return null;
 
+  // Only the two demo names can log in (lib/auth/demo-logins.ts). Any other name
+  // is refused here: no database, no bcrypt, and it is not counted. It answers
+  // faster than a demo name does, which is fine: the two names are public.
+  if (!isDemoLogin(login)) return null;
+
   // Blocked: refuse without even checking the password, so guessing is pointless.
   if (await isLoginLocked(login, MAX_FAILURES, LOCK_MINUTES)) return null;
 
@@ -35,7 +41,7 @@ export async function verifyLogin(username: unknown, password: unknown): Promise
   const passwordOk = await bcrypt.compare(password, user?.password_hash ?? DUMMY_HASH);
 
   if (!user || !passwordOk) {
-    // Counted for unknown names too, so a block does not reveal that a name exists.
+    // Counted for a demo name with no active user too, so a block does not reveal it.
     await recordLoginFailure(login, LOCK_MINUTES);
     return null;
   }

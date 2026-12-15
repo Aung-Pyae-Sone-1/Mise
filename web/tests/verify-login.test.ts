@@ -1,7 +1,15 @@
 import bcrypt from "bcryptjs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { pool } from "../lib/db";
 import { DUMMY_HASH, verifyLogin } from "../lib/auth/verify-login";
+
+// The real name check (only the two demo names), plus the temporary disabled
+// user below, so the "disabled user" test can use it without switching off a
+// demo account that other test files use at the same time.
+vi.mock("../lib/auth/demo-logins", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../lib/auth/demo-logins")>();
+  return { ...real, isDemoLogin: (login: string) => real.isDemoLogin(login) || login.startsWith("test_inactive_") };
+});
 
 // A temporary, disabled user. Created before the tests and deleted after them.
 const TEMP = `test_inactive_${Date.now()}`;
@@ -38,7 +46,7 @@ describe("verifyLogin", () => {
     expect(await verifyLogin("demo_owner", "staff123")).toBeNull();
   });
 
-  it("refuses an unknown username", async () => {
+  it("refuses a username that is not a demo name", async () => {
     expect(await verifyLogin("nobody_here", "owner123")).toBeNull();
   });
 
